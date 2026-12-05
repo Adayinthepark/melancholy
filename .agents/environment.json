@@ -1,0 +1,3 @@
+{
+  "install": "npm ci --no-audit --no-fund && ([ -f .dev.vars ] || cp .dev.vars.example .dev.vars) && npm run db:local && npx playwright install chromium webkit"
+}

@@ -1,7 +1,7 @@
 name: CI
 on:
   push:
-    branches: [main]
+    branches: [main, v2]
   pull_request:
 permissions:
   contents: read
@@ -15,10 +15,9 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: cp .dev.vars.example .dev.vars
       - run: npm run typecheck
-      - run: npm test
-      - run: npm run test:connector
-      - run: npx playwright install --with-deps chromium webkit
-      - run: npm run test:e2e
       - run: npm run build
+      - run: npm test
+      - run: npm run test:runner
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e

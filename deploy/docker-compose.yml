@@ -1,0 +1,56 @@
+services:
+  rivet:
+    image: rivetdev/engine:latest
+    restart: unless-stopped
+    environment:
+      RIVET__AUTH__ADMIN_TOKEN: "${RIVET_TOKEN}"
+    volumes:
+      - ./rivet.json:/etc/rivet/config.json:ro
+      - rivet-log:/var/lib/rivet/log
+      - rivet-objects:/var/lib/rivet/objects
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:6420/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  melancholy:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      - rivet
+    environment:
+      MELANCHOLY_PORT: "3017"
+      DATA_DIR: "/data"
+      RIVET_ENDPOINT: "http://default:${RIVET_TOKEN}@rivet:6420"
+      WORKSPACE_KEY: "${WORKSPACE_KEY}"
+      MASTER_KEY: "${MASTER_KEY}"
+      VAPID_PUBLIC_KEY: "${VAPID_PUBLIC_KEY:-}"
+      VAPID_PRIVATE_KEY: "${VAPID_PRIVATE_KEY:-}"
+      VAPID_SUBJECT: "${VAPID_SUBJECT:-}"
+    volumes:
+      - melancholy-data:/data
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      - melancholy
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAIN: "${DOMAIN:-:80}"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+volumes:
+  rivet-log:
+  rivet-objects:
+  melancholy-data:
+  caddy-data:
+  caddy-config:

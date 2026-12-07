@@ -1,0 +1,3 @@
+{
+  "install": "npm ci --no-audit --no-fund && ([ -f .env ] || cp .env.example .env) && npx playwright install chromium"
+}

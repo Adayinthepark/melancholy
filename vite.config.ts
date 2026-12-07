@@ -1,20 +1,33 @@
 import { defineConfig } from "vite";
-import vinext from "vinext";
-import { cloudflare } from "@cloudflare/vite-plugin";
+import react from "@vitejs/plugin-react";
+import tailwindcss from "@tailwindcss/vite";
+import path from "node:path";
+
+const rootDir = import.meta.dirname;
 
 export default defineConfig({
-  // Computer's shell entry also exports a Node host implementation. Workers
-  // must resolve the portable build, which excludes native compression addons.
+  root: path.resolve(rootDir, "web"),
+  publicDir: path.resolve(rootDir, "public"),
+  plugins: [react(), tailwindcss()],
   resolve: {
-    alias: [{ find: /^just-bash$/, replacement: "just-bash/browser" }],
+    alias: {
+      "@": path.resolve(rootDir, "web/src"),
+      "@shared": path.resolve(rootDir, "shared"),
+    },
   },
-  plugins: [
-    vinext(),
-    cloudflare({
-      viteEnvironment: {
-        name: "rsc",
-        childEnvironments: ["ssr"],
+  build: {
+    outDir: path.resolve(rootDir, "dist/web"),
+    emptyOutDir: true,
+  },
+  server: {
+    host: "127.0.0.1",
+    port: 5173,
+    proxy: {
+      "/api": "http://127.0.0.1:3017",
+      "/ws": {
+        target: "ws://127.0.0.1:3017",
+        ws: true,
       },
-    }),
-  ],
+    },
+  },
 });

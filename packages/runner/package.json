@@ -1,0 +1,17 @@
+{
+  "name": "@melancholy/runner",
+  "version": "2.0.0",
+  "description": "Connect a Mac or Linux machine running sandbox-agent (Claude Code, Codex, OpenCode, Amp, Pi) to Melancholy v2.",
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22"
+  },
+  "bin": {
+    "melancholy-runner": "bin.mjs"
+  },
+  "dependencies": {
+    "sandbox-agent": "0.5.9",
+    "ws": "^8.22.0"
+  }
+}

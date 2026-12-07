@@ -1,20 +1,14 @@
 import { defineConfig } from "@playwright/test";
+
 export default defineConfig({
   testDir: "./tests/browser",
-  use: { baseURL: "http://127.0.0.1:3017", headless: true },
+  use: { baseURL: "http://127.0.0.1:3418", headless: true },
   workers: 1,
-  projects: [
-    { name: "chromium", use: { browserName: "chromium" } },
-    {
-      name: "webkit",
-      testMatch: "**/action-dots.spec.ts",
-      use: { browserName: "webkit" },
-    },
-  ],
+  projects: [{ name: "chromium", use: { browserName: "chromium" } }],
   webServer: {
-    command: "npm run db:local && npm run dev -- --host 127.0.0.1 --port 3017",
-    url: "http://127.0.0.1:3017/api/health",
-    reuseExistingServer: !process.env.CI,
-    timeout: 90000,
+    command: `WORKSPACE_ACTOR_KEY=e2e-${Date.now()} MELANCHOLY_PORT=3418 WORKSPACE_KEY=test-workspace-key-at-least-32-characters-long MASTER_KEY=0000000000000000000000000000000000000000000000000000000000000000 DATA_DIR=.melancholy-test-data PI_MODE=mock tsx server/index.ts`,
+    url: "http://127.0.0.1:3418/api/health",
+    reuseExistingServer: false,
+    timeout: 60_000,
   },
 });

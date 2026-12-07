@@ -1,0 +1,226 @@
+@import "tailwindcss";
+@import "@fontsource-variable/inter";
+@import "@fontsource/ibm-plex-mono/400.css";
+@import "@fontsource/ibm-plex-mono/500.css";
+
+:root {
+  --canvas: #f4f4f4;
+  --surface: #ffffff;
+  --surface-subtle: #fafafa;
+  --surface-hover: #f7f7f7;
+  --ink: #202020;
+  --ink-muted: #707070;
+  --ink-faint: #9a9a9a;
+  --rule: #e8e8e8;
+  --rule-strong: #d8d8d8;
+  --accent: #202020;
+  --accent-fg: #ffffff;
+  --dot-running: #3b82f6;
+  --dot-needs: #d97706;
+  --dot-success: #4d8b55;
+  --dot-failed: #c24141;
+  --dot-idle: #b5b5b5;
+
+  /* shadcn/ui tokens mapped to melancholy neutral palette */
+  --background: #ffffff;
+  --foreground: #202020;
+  --card: #ffffff;
+  --card-foreground: #202020;
+  --popover: #ffffff;
+  --popover-foreground: #202020;
+  --primary: #202020;
+  --primary-foreground: #ffffff;
+  --secondary: #f2f2f2;
+  --secondary-foreground: #202020;
+  --muted: #f2f2f2;
+  --muted-foreground: #707070;
+  --accent-bg: #efefef;
+  --destructive: #c24141;
+  --destructive-foreground: #ffffff;
+  --border: #e8e8e8;
+  --input: #e5e5e5;
+  --ring: #202020;
+  --radius: 0.625rem;
+}
+
+.dark {
+  --canvas: #171717;
+  --surface: #212121;
+  --surface-subtle: #1c1c1c;
+  --surface-hover: #282828;
+  --ink: #ededed;
+  --ink-muted: #9a9a9a;
+  --ink-faint: #6f6f6f;
+  --rule: #2e2e2e;
+  --rule-strong: #3d3d3d;
+  --accent: #ededed;
+  --accent-fg: #171717;
+  --dot-running: #60a5fa;
+  --dot-needs: #f59e0b;
+  --dot-success: #63a66c;
+  --dot-failed: #df5b5b;
+  --dot-idle: #555555;
+
+  --background: #212121;
+  --foreground: #ededed;
+  --card: #212121;
+  --card-foreground: #ededed;
+  --popover: #242424;
+  --popover-foreground: #ededed;
+  --primary: #ededed;
+  --primary-foreground: #171717;
+  --secondary: #2b2b2b;
+  --secondary-foreground: #ededed;
+  --muted: #292929;
+  --muted-foreground: #9a9a9a;
+  --destructive: #df5b5b;
+  --destructive-foreground: #ffffff;
+  --border: #2e2e2e;
+  --input: #343434;
+  --ring: #d4d4d4;
+}
+
+* {
+  box-sizing: border-box;
+  border-color: var(--rule);
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  background: var(--canvas);
+  color: var(--ink);
+  font-family: "Inter Variable", Inter, -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+code,
+pre,
+.font-mono {
+  font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+/* Clear-inspired restrained luminance & tactile motion */
+@keyframes pulse-soft {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.status-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 9999px;
+  flex-shrink: 0;
+}
+.status-dot[data-state="running"] {
+  background: var(--dot-running);
+  animation: pulse-soft 1.4s ease-in-out infinite;
+}
+.status-dot[data-state="needs_you"],
+.status-dot[data-state="waiting"] {
+  background: var(--dot-needs);
+}
+.status-dot[data-state="succeeded"],
+.status-dot[data-state="done"] {
+  background: var(--dot-success);
+}
+.status-dot[data-state="failed"] {
+  background: var(--dot-failed);
+}
+.status-dot[data-state="idle"],
+.status-dot[data-state="queued"],
+.status-dot[data-state="paused"],
+.status-dot[data-state="idea"],
+.status-dot[data-state="stopped"],
+.status-dot[data-state="unknown"] {
+  background: var(--dot-idle);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .status-dot[data-state="running"] {
+    animation: none;
+  }
+}
+
+/* Signature compact 8px action dots from melancholy design */
+.action-dots-btn {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+}
+.action-dots-btn:hover {
+  background: var(--surface-hover);
+}
+.action-dots-row {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.action-dots-row .status-dot + .status-dot {
+  margin-left: -2px;
+  box-shadow: 0 0 0 1.5px var(--surface);
+}
+
+/* Restrained Markdown styling */
+.prose-melancholy p {
+  margin: 0 0 0.5rem;
+}
+.prose-melancholy p:last-child {
+  margin-bottom: 0;
+}
+.prose-melancholy ul,
+.prose-melancholy ol {
+  margin: 0.25rem 0 0.5rem;
+  padding-left: 1.25rem;
+}
+.prose-melancholy h1,
+.prose-melancholy h2,
+.prose-melancholy h3 {
+  font-weight: 600;
+  margin: 0.75rem 0 0.35rem;
+  line-height: 1.3;
+}
+.prose-melancholy h1 {
+  font-size: 1rem;
+}
+.prose-melancholy h2 {
+  font-size: 0.92rem;
+}
+.prose-melancholy code {
+  font-size: 0.85em;
+  background: var(--surface-hover);
+  padding: 0.1rem 0.3rem;
+  border-radius: 4px;
+}
+.prose-melancholy pre {
+  background: var(--surface-subtle);
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  padding: 0.65rem 0.75rem;
+  overflow-x: auto;
+  font-size: 12.5px;
+}
+.prose-melancholy pre code {
+  background: transparent;
+  padding: 0;
+}
+.prose-melancholy a {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}

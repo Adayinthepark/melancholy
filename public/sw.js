@@ -44,7 +44,7 @@ function destination(value) {
     const url = new URL(value || "/", self.location.origin);
     if (
       url.origin === self.location.origin &&
-      (url.pathname === "/" || /^\/thread\/[a-f0-9-]+$/.test(url.pathname))
+      (url.pathname === "/" || /^\/(p|thread)\/[a-zA-Z0-9-]+$/.test(url.pathname))
     )
       return url.href;
   } catch {

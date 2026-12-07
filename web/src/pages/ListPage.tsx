@@ -1,21 +1,63 @@
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import {
+  ArrowDown,
+  ArrowUp,
   Check,
   ChevronDown,
   ChevronRight,
   GripVertical,
+  Inbox,
+  Lock,
   Pause,
   Play,
   Plus,
   SlidersHorizontal,
-  ArrowUp,
-  ArrowDown,
-  Lock,
 } from "lucide-react";
 import { toast } from "sonner";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible";
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@/components/ui/empty";
+import { Input } from "@/components/ui/input";
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupInput,
+} from "@/components/ui/input-group";
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Separator } from "@/components/ui/separator";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import { patch, post } from "@/lib/api";
-import type { ProjectStatus, ProjectSummary, Visibility, WorkspaceSnapshot } from "@shared/types";
+import type {
+  ProjectStatus,
+  ProjectSummary,
+  Visibility,
+  WorkspaceSnapshot,
+} from "@shared/types";
 
 export function ListPage({
   workspace,
@@ -98,7 +140,11 @@ export function ListPage({
     }
   }
 
-  async function moveRelative(list: ProjectSummary[], index: number, delta: -1 | 1) {
+  async function moveRelative(
+    list: ProjectSummary[],
+    index: number,
+    delta: -1 | 1,
+  ) {
     const targetIndex = index + delta;
     if (targetIndex < 0 || targetIndex >= list.length) return;
     const copy = [...list];
@@ -116,7 +162,9 @@ export function ListPage({
       setDragOverId(null);
       return;
     }
-    const allIds = workspace.projects.map((p) => p.id).filter((id) => id !== dragId);
+    const allIds = workspace.projects
+      .map((p) => p.id)
+      .filter((id) => id !== dragId);
     const targetIdx = allIds.indexOf(target.id);
     allIds.splice(targetIdx === -1 ? 0 : targetIdx, 0, dragId);
     const dragged = workspace.projects.find((p) => p.id === dragId);
@@ -129,298 +177,366 @@ export function ListPage({
     await commitReorder(allIds, statusPatch);
   }
 
-  function renderRow(p: ProjectSummary, list: ProjectSummary[], index: number, priorityShade = false) {
-    const isRunning = p.activeRunState === "running";
-    const isWaiting = p.activeRunState === "waiting" || p.status === "needs_you";
-    const dotState = isRunning
-      ? "running"
-      : isWaiting
-        ? "needs_you"
-        : p.status === "done"
-          ? "done"
-          : "idle";
+  function renderList(list: ProjectSummary[], priorityShade = false) {
+    return list.map((p, index) => {
+      const isRunning = p.activeRunState === "running";
+      const isWaiting =
+        p.activeRunState === "waiting" || p.status === "needs_you";
+      const dotState = isRunning
+        ? "running"
+        : isWaiting
+          ? "needs_you"
+          : p.status === "done"
+            ? "done"
+            : "idle";
 
-    // Subtle monochrome priority weight: top items in Active feel crispest
-    const opacityClass =
-      priorityShade && index > 2 ? "opacity-85 hover:opacity-100" : "";
+      const opacityClass =
+        priorityShade && index > 2 ? "opacity-85 hover:opacity-100" : "";
 
-    return (
-      <div
-        key={p.id}
-        draggable
-        onDragStart={() => setDragId(p.id)}
-        onDragOver={(e) => {
-          e.preventDefault();
-          setDragOverId(p.id);
-        }}
-        onDragLeave={() => {
-          if (dragOverId === p.id) setDragOverId(null);
-        }}
-        onDrop={(e) => {
-          e.preventDefault();
-          void handleDropOnRow(p);
-        }}
-        onDragEnd={() => {
-          setDragId(null);
-          setDragOverId(null);
-        }}
-        data-project-id={p.id}
-        className={`group flex items-center gap-3 px-3.5 py-3 bg-[var(--surface)] transition-colors border-b border-[var(--rule)] last:border-b-0 hover:bg-[var(--surface-hover)] ${opacityClass} ${
-          dragOverId === p.id ? "ring-1 ring-[var(--ink)] ring-inset" : ""
-        }`}
-      >
-        <span
-          className="cursor-grab text-[var(--ink-faint)] opacity-0 group-hover:opacity-100 transition-opacity touch-none hidden sm:inline-flex"
-          title="Drag to reprioritize"
-          aria-hidden="true"
-        >
-          <GripVertical className="size-3.5" />
-        </span>
-
-        <span className="status-dot" data-state={dotState} title={p.status} />
-
-        <button
-          type="button"
-          onClick={() => onOpenProject(p.id)}
-          className="flex-1 min-w-0 text-left cursor-pointer"
-        >
-          <div className="flex items-center gap-1.5">
+      return (
+        <Fragment key={p.id}>
+          {index > 0 && <Separator />}
+          <div
+            draggable
+            onDragStart={() => setDragId(p.id)}
+            onDragOver={(e) => {
+              e.preventDefault();
+              setDragOverId(p.id);
+            }}
+            onDragLeave={() => {
+              if (dragOverId === p.id) setDragOverId(null);
+            }}
+            onDrop={(e) => {
+              e.preventDefault();
+              void handleDropOnRow(p);
+            }}
+            onDragEnd={() => {
+              setDragId(null);
+              setDragOverId(null);
+            }}
+            data-project-id={p.id}
+            className={`group flex items-center gap-2.5 px-3.5 py-3 transition-colors hover:bg-muted/40 sm:pl-2 ${opacityClass} ${
+              dragOverId === p.id ? "ring-1 ring-ring ring-inset" : ""
+            }`}
+          >
             <span
-              className={`text-[14.5px] font-medium truncate ${
-                p.status === "done" ? "line-through text-[var(--ink-muted)]" : ""
-              }`}
+              className="hidden cursor-grab touch-none text-muted-foreground/50 opacity-0 transition-opacity group-hover:opacity-100 sm:inline-flex"
+              title="Drag to reprioritize"
+              aria-hidden="true"
             >
-              {p.title}
+              <GripVertical className="size-3.5" />
             </span>
-            {p.visibility === "private" && (
-              <Lock className="size-3 text-[var(--ink-faint)] shrink-0" aria-label="Private" />
-            )}
-            {p.activeMachineName && isRunning && (
-              <span className="text-[11px] font-mono text-[var(--ink-muted)] shrink-0">
-                {p.activeMachineName}
-              </span>
-            )}
+
+            <span className="status-dot" data-state={dotState} title={p.status} />
+
+            <button
+              type="button"
+              onClick={() => onOpenProject(p.id)}
+              className="min-w-0 flex-1 cursor-pointer text-left"
+            >
+              <div className="flex items-center gap-2">
+                <span
+                  className={`truncate text-sm font-medium ${
+                    p.status === "done"
+                      ? "text-muted-foreground line-through"
+                      : "text-foreground"
+                  }`}
+                >
+                  {p.title}
+                </span>
+                {p.visibility === "private" && (
+                  <Lock
+                    className="size-3 shrink-0 text-muted-foreground"
+                    aria-label="Private"
+                  />
+                )}
+                {p.activeMachineName && isRunning && (
+                  <Badge
+                    variant="secondary"
+                    className="h-4 px-1.5 font-mono text-[10px]"
+                  >
+                    {p.activeMachineName}
+                  </Badge>
+                )}
+              </div>
+              <p className="mt-0.5 truncate text-xs text-muted-foreground">
+                {p.latestSummary || p.nextStep || "No updates yet"}
+              </p>
+            </button>
+
+            <div className="flex shrink-0 items-center gap-0.5 opacity-100 transition-opacity sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100">
+              {list.length > 1 && p.status === "active" && (
+                <>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        variant="ghost"
+                        size="icon-xs"
+                        aria-label={`Move ${p.title} up`}
+                        disabled={index === 0}
+                        onClick={() => void moveRelative(list, index, -1)}
+                      >
+                        <ArrowUp className="size-3.5" />
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>Move up</TooltipContent>
+                  </Tooltip>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        variant="ghost"
+                        size="icon-xs"
+                        aria-label={`Move ${p.title} down`}
+                        disabled={index === list.length - 1}
+                        onClick={() => void moveRelative(list, index, 1)}
+                      >
+                        <ArrowDown className="size-3.5" />
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>Move down</TooltipContent>
+                  </Tooltip>
+                </>
+              )}
+
+              {p.status !== "active" && p.status !== "done" && (
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      variant="ghost"
+                      size="icon-xs"
+                      aria-label={`Start ${p.title}`}
+                      onClick={() => void triggerRun(p)}
+                    >
+                      <Play className="size-3.5" />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent>Activate &amp; run</TooltipContent>
+                </Tooltip>
+              )}
+              {p.status === "active" && (
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      variant="ghost"
+                      size="icon-xs"
+                      aria-label={`Pause ${p.title}`}
+                      onClick={() => void setStatus(p, "paused")}
+                    >
+                      <Pause className="size-3.5" />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent>Pause</TooltipContent>
+                </Tooltip>
+              )}
+              {p.status !== "done" && (
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      variant="ghost"
+                      size="icon-xs"
+                      aria-label={`Mark ${p.title} done`}
+                      onClick={() => void setStatus(p, "done")}
+                    >
+                      <Check className="size-3.5" />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent>Mark done</TooltipContent>
+                </Tooltip>
+              )}
+            </div>
           </div>
-          <p className="text-[12.5px] text-[var(--ink-muted)] truncate mt-0.5">
-            {p.latestSummary || p.nextStep || "No updates yet"}
-          </p>
-        </button>
-
-        <div className="flex items-center gap-0.5 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100 transition-opacity shrink-0">
-          {list.length > 1 && p.status === "active" && (
-            <>
-              <Button
-                variant="ghost"
-                size="icon-xs"
-                aria-label={`Move ${p.title} up`}
-                disabled={index === 0}
-                onClick={() => void moveRelative(list, index, -1)}
-              >
-                <ArrowUp className="size-3.5" />
-              </Button>
-              <Button
-                variant="ghost"
-                size="icon-xs"
-                aria-label={`Move ${p.title} down`}
-                disabled={index === list.length - 1}
-                onClick={() => void moveRelative(list, index, 1)}
-              >
-                <ArrowDown className="size-3.5" />
-              </Button>
-            </>
-          )}
-
-          {p.status !== "active" && p.status !== "done" && (
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              aria-label={`Start ${p.title}`}
-              title="Activate & run"
-              onClick={() => void triggerRun(p)}
-            >
-              <Play className="size-3.5" />
-            </Button>
-          )}
-          {p.status === "active" && (
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              aria-label={`Pause ${p.title}`}
-              title="Pause"
-              onClick={() => void setStatus(p, "paused")}
-            >
-              <Pause className="size-3.5" />
-            </Button>
-          )}
-          {p.status !== "done" && (
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              aria-label={`Mark ${p.title} done`}
-              title="Mark done"
-              onClick={() => void setStatus(p, "done")}
-            >
-              <Check className="size-3.5" />
-            </Button>
-          )}
-        </div>
-      </div>
-    );
+        </Fragment>
+      );
+    });
   }
 
   return (
-    <div className="mx-auto w-full max-w-[680px] px-3 sm:px-4 pb-16 pt-3">
-      {/* Scope switch + Auto-drive mode hint */}
-      <div className="flex items-center justify-between mb-3 px-0.5">
-        <div className="inline-flex items-center gap-0.5 rounded-lg bg-[var(--surface)] border border-[var(--rule)] p-0.5 text-[12px]">
-          {(
-            [
-              ["all", "All"],
-              ["mine", "Mine"],
-              ["org", "Org"],
-            ] as const
-          ).map(([id, label]) => (
-            <button
-              key={id}
-              type="button"
-              onClick={() => onScopeChange(id)}
-              className={`px-2.5 py-1 rounded-md font-medium transition-colors cursor-pointer ${
-                scope === id
-                  ? "bg-[var(--ink)] text-[var(--accent-fg)]"
-                  : "text-[var(--ink-muted)] hover:text-[var(--ink)]"
-              }`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-        <span className="text-[12px] text-[var(--ink-muted)]">
-          Auto-drive:{" "}
-          <strong className="font-medium text-[var(--ink)]">
+    <div className="mx-auto flex w-full max-w-[680px] flex-col gap-5 px-3 pt-4 pb-16 sm:px-4">
+      {/* Scope tabs + Auto-drive badge */}
+      <div className="flex items-center justify-between gap-2">
+        <Tabs
+          value={scope}
+          onValueChange={(v) => onScopeChange(v as "all" | "mine" | "org")}
+        >
+          <TabsList className="h-7">
+            <TabsTrigger value="all" className="px-2.5 text-xs">
+              All
+            </TabsTrigger>
+            <TabsTrigger value="mine" className="px-2.5 text-xs">
+              Mine
+            </TabsTrigger>
+            <TabsTrigger value="org" className="px-2.5 text-xs">
+              Org
+            </TabsTrigger>
+          </TabsList>
+        </Tabs>
+
+        <Badge variant="outline" className="gap-1.5 font-normal text-muted-foreground">
+          <span>Auto-drive</span>
+          <span className="font-medium text-foreground capitalize">
             {workspace.settings.defaultAutoDrive}
-          </strong>
-        </span>
+          </span>
+        </Badge>
       </div>
 
       {/* Clear-style single-line quick capture */}
-      <form
-        onSubmit={captureIdea}
-        className="mb-5 rounded-2xl border border-[var(--rule)] bg-[var(--surface)] shadow-xs overflow-hidden"
-      >
-        <div className="flex items-center gap-2 px-3.5 py-2.5">
-          <Plus className="size-4 text-[var(--ink-muted)] shrink-0" />
-          <input
-            aria-label="Capture an idea"
-            placeholder={
-              workspace.settings.defaultAutoDrive === "aggressive"
-                ? "Capture an idea… (Enter starts auto-drive immediately)"
-                : "Capture an idea… (Enter adds to backlog)"
-            }
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            disabled={creating}
-            className="flex-1 bg-transparent text-[15px] outline-none placeholder:text-[var(--ink-faint)]"
-          />
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-xs"
-            aria-label="Idea options"
-            onClick={() => setShowOptions((v) => !v)}
-          >
-            <SlidersHorizontal className="size-3.5" />
-          </Button>
-          {title.trim() && (
-            <Button type="submit" size="xs" disabled={creating}>
-              {creating ? "Adding…" : "Add"}
-            </Button>
-          )}
-        </div>
-        {showOptions && (
-          <div className="flex flex-wrap items-center gap-2 border-t border-[var(--rule)] bg-[var(--surface-subtle)] px-3.5 py-2 text-[12px]">
-            <input
-              aria-label="Repository URL (optional)"
-              placeholder="Git repo URL or local path (optional)"
-              value={repoUrl}
-              onChange={(e) => setRepoUrl(e.target.value)}
-              className="flex-1 min-w-[200px] bg-transparent outline-none text-[12.5px] font-mono placeholder:text-[var(--ink-faint)]"
+      <Card className="gap-0 py-0 shadow-xs">
+        <form onSubmit={captureIdea}>
+          <InputGroup className="h-11 rounded-none border-0 bg-transparent shadow-none has-[[data-slot=input-group-control]:focus-visible]:ring-0 dark:bg-transparent">
+            <InputGroupAddon align="inline-start" className="pl-3.5">
+              <Plus className="size-4 text-muted-foreground" />
+            </InputGroupAddon>
+            <InputGroupInput
+              aria-label="Capture an idea"
+              placeholder={
+                workspace.settings.defaultAutoDrive === "aggressive"
+                  ? "Capture an idea… (Enter starts auto-drive immediately)"
+                  : "Capture an idea… (Enter adds to backlog)"
+              }
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              disabled={creating}
+              className="h-11 text-sm"
             />
-            <select
-              aria-label="Visibility"
-              value={visibility}
-              onChange={(e) => setVisibility(e.target.value as Visibility)}
-              className="rounded-md border border-[var(--rule)] bg-[var(--surface)] px-2 py-1 text-[12px]"
-            >
-              <option value="org">Org</option>
-              <option value="private">Private</option>
-            </select>
-          </div>
-        )}
-      </form>
+            <InputGroupAddon align="inline-end" className="gap-1 pr-2.5">
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <InputGroupButton
+                    type="button"
+                    variant={showOptions ? "secondary" : "ghost"}
+                    size="icon-xs"
+                    aria-label="Idea options"
+                    onClick={() => setShowOptions((v) => !v)}
+                  >
+                    <SlidersHorizontal className="size-3.5" />
+                  </InputGroupButton>
+                </TooltipTrigger>
+                <TooltipContent>Repo &amp; visibility</TooltipContent>
+              </Tooltip>
+              {title.trim() && (
+                <InputGroupButton
+                  type="submit"
+                  variant="default"
+                  size="xs"
+                  disabled={creating}
+                >
+                  {creating ? "Adding…" : "Add"}
+                </InputGroupButton>
+              )}
+            </InputGroupAddon>
+          </InputGroup>
+
+          <Collapsible open={showOptions} onOpenChange={setShowOptions}>
+            <CollapsibleContent>
+              <Separator />
+              <div className="flex flex-wrap items-center gap-2 bg-muted/40 px-3.5 py-2.5">
+                <Input
+                  aria-label="Repository URL (optional)"
+                  placeholder="Git repo URL or local path (optional)"
+                  value={repoUrl}
+                  onChange={(e) => setRepoUrl(e.target.value)}
+                  className="h-7 min-w-[200px] flex-1 bg-background font-mono text-xs"
+                />
+                <Select
+                  value={visibility}
+                  onValueChange={(v) => setVisibility(v as Visibility)}
+                >
+                  <SelectTrigger
+                    aria-label="Visibility"
+                    size="sm"
+                    className="w-28 bg-background text-xs"
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectGroup>
+                      <SelectItem value="org">Org</SelectItem>
+                      <SelectItem value="private">Private</SelectItem>
+                    </SelectGroup>
+                  </SelectContent>
+                </Select>
+              </div>
+            </CollapsibleContent>
+          </Collapsible>
+        </form>
+      </Card>
 
       {/* Group 1: Needs You */}
       {needsYou.length > 0 && (
-        <section aria-label="Needs you" className="mb-5">
-          <h2 className="px-1 mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
-            Needs you · {needsYou.length}
-          </h2>
-          <div className="rounded-2xl border border-[var(--rule-strong)] bg-[var(--surface)] overflow-hidden shadow-2xs">
-            {needsYou.map((p, i) => renderRow(p, needsYou, i))}
+        <section aria-label="Needs you" className="flex flex-col gap-1.5">
+          <div className="flex items-center justify-between px-1">
+            <h2 className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+              Needs you · {needsYou.length}
+            </h2>
           </div>
+          <Card className="gap-0 py-0 ring-foreground/20">
+            {renderList(needsYou)}
+          </Card>
         </section>
       )}
 
       {/* Group 2: Active / Auto-driving */}
-      <section aria-label="Active projects" className="mb-5">
-        <div className="flex items-center justify-between px-1 mb-1.5">
-          <h2 className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
+      <section aria-label="Active projects" className="flex flex-col gap-1.5">
+        <div className="flex items-center justify-between px-1">
+          <h2 className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
             Active · {active.length}
           </h2>
           {active.length > 1 && (
-            <span className="text-[11px] text-[var(--ink-faint)]">
+            <span className="text-[11px] text-muted-foreground">
               Higher = higher resource priority
             </span>
           )}
         </div>
         {active.length > 0 ? (
-          <div className="rounded-2xl border border-[var(--rule)] bg-[var(--surface)] overflow-hidden">
-            {active.map((p, i) => renderRow(p, active, i, true))}
-          </div>
+          <Card className="gap-0 py-0">{renderList(active, true)}</Card>
         ) : (
-          <div className="rounded-2xl border border-dashed border-[var(--rule)] px-4 py-6 text-center text-[13px] text-[var(--ink-muted)]">
-            No active projects right now. Type an idea above to start pushing it forward.
-          </div>
+          <Empty className="border bg-card/50 py-8">
+            <EmptyHeader>
+              <EmptyMedia variant="icon">
+                <Inbox className="size-4" />
+              </EmptyMedia>
+              <EmptyTitle>No active projects</EmptyTitle>
+              <EmptyDescription>
+                Type an idea above to start pushing it forward.
+              </EmptyDescription>
+            </EmptyHeader>
+          </Empty>
         )}
       </section>
 
       {/* Group 3: Ideas / Paused */}
       {backlog.length > 0 && (
-        <section aria-label="Ideas and paused" className="mb-5">
-          <h2 className="px-1 mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
-            Ideas & Paused · {backlog.length}
+        <section aria-label="Ideas and paused" className="flex flex-col gap-1.5">
+          <h2 className="px-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+            Ideas &amp; Paused · {backlog.length}
           </h2>
-          <div className="rounded-2xl border border-[var(--rule)] bg-[var(--surface)] overflow-hidden">
-            {backlog.map((p, i) => renderRow(p, backlog, i))}
-          </div>
+          <Card className="gap-0 py-0">{renderList(backlog)}</Card>
         </section>
       )}
 
       {/* Group 4: Done (collapsed by default) */}
       {done.length > 0 && (
-        <section aria-label="Completed projects">
-          <button
-            type="button"
-            onClick={() => setShowDone((v) => !v)}
-            className="flex items-center gap-1 px-1 mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-muted)] hover:text-[var(--ink)] cursor-pointer"
-          >
-            {showDone ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />}
-            Done · {done.length}
-          </button>
-          {showDone && (
-            <div className="rounded-2xl border border-[var(--rule)] bg-[var(--surface)] overflow-hidden">
-              {done.map((p, i) => renderRow(p, done, i))}
-            </div>
-          )}
+        <section aria-label="Completed projects" className="flex flex-col gap-1.5">
+          <Collapsible open={showDone} onOpenChange={setShowDone}>
+            <CollapsibleTrigger asChild>
+              <Button
+                type="button"
+                variant="ghost"
+                size="xs"
+                className="h-6 px-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground hover:text-foreground"
+              >
+                {showDone ? (
+                  <ChevronDown data-icon="inline-start" className="size-3.5" />
+                ) : (
+                  <ChevronRight data-icon="inline-start" className="size-3.5" />
+                )}
+                Done · {done.length}
+              </Button>
+            </CollapsibleTrigger>
+            <CollapsibleContent className="mt-1.5">
+              <Card className="gap-0 py-0">{renderList(done)}</Card>
+            </CollapsibleContent>
+          </Collapsible>
         </section>
       )}
     </div>

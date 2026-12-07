@@ -8,7 +8,7 @@ test("Clear list capture, aggressive auto-drive, approval flow, resources pool, 
   await page.goto("/");
 
   // Sign in with workspace key
-  await page.getByLabel("Workspace key").fill(WORKSPACE_KEY);
+  await page.getByRole("textbox", { name: "Workspace key" }).fill(WORKSPACE_KEY);
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page.getByLabel("Capture an idea")).toBeVisible();
 
@@ -45,8 +45,9 @@ test("Clear list capture, aggressive auto-drive, approval flow, resources pool, 
   await page.getByRole("button", { name: "Add machine" }).click();
   await expect(page.getByText(/MELANCHOLY_RUNNER_TOKEN="mlr_/)).toBeVisible();
 
-  // Switch default Auto-Drive policy to conservative
-  await page.getByLabel("Default auto-drive behavior").selectOption("conservative");
+  // Switch default Auto-Drive policy to conservative via shadcn Select
+  await page.getByRole("combobox", { name: "Default auto-drive behavior" }).click();
+  await page.getByRole("option", { name: /Conservative/ }).click();
   await page.getByRole("button", { name: "Save policy" }).click();
   await expect(page.getByText("Auto-drive policy updated.")).toBeVisible();
 

@@ -1,7 +1,9 @@
-export function Mark({ className = "" }: { className?: string }) {
+import { cn } from "@/lib/utils";
+
+export function Mark({ className }: { className?: string }) {
   return (
     <svg
-      className={`brand-mark ${className}`}
+      className={cn("block h-auto w-full", className)}
       viewBox="0 0 300 58"
       width="300"
       height="58"

@@ -64,6 +64,7 @@
     "@vitejs/plugin-react": "^6.1.1",
     "concurrently": "^9.1.2",
     "prettier": "^3.9.9",
+    "shadcn": "^4.24.1",
     "tailwindcss": "^4.1.17",
     "tsx": "^4.19.4",
     "typescript": "^5.9.0",

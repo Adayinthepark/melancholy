@@ -2,11 +2,25 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Mark } from "@/components/brand";
 import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { post } from "@/lib/api";
 
-export function LoginPage({ onSignedIn }: { onSignedIn: () => Promise<void> }) {
-  const initialInvite = new URLSearchParams(location.search).get("invite") || "";
+export function LoginPage({
+  onSignedIn,
+}: {
+  onSignedIn: () => Promise<void>;
+}) {
+  const initialInvite =
+    new URLSearchParams(location.search).get("invite") || "";
   const [mode, setMode] = useState<"key" | "password" | "invite">(
     initialInvite ? "invite" : "key",
   );
@@ -38,144 +52,131 @@ export function LoginPage({ onSignedIn }: { onSignedIn: () => Promise<void> }) {
   }
 
   return (
-    <main className="min-h-full flex items-center justify-center p-6">
-      <div className="w-full max-w-[360px] rounded-2xl border border-[var(--rule)] bg-[var(--surface)] p-6 shadow-xs">
-        <div className="flex flex-col items-start gap-2 mb-6">
-          <div className="w-[82px]">
+    <main className="flex min-h-full items-center justify-center p-4 sm:p-6">
+      <Card className="w-full max-w-[380px] shadow-xs">
+        <CardHeader className="gap-1.5">
+          <div className="mb-1 w-[76px]">
             <Mark />
           </div>
-          <h1 className="text-[18px] font-semibold tracking-tight">melancholy</h1>
-          <p className="text-[13px] text-[var(--ink-muted)]">
-            Sign in to your workspace.
-          </p>
-        </div>
+          <CardTitle className="text-lg font-semibold tracking-tight">
+            melancholy
+          </CardTitle>
+          <CardDescription>Sign in to your workspace.</CardDescription>
+        </CardHeader>
 
-        <div className="flex gap-1 mb-4 rounded-lg bg-[var(--canvas)] p-1 text-[12px]">
-          {(
-            [
-              ["key", "Workspace key"],
-              ["password", "Password"],
-              ["invite", "Invite"],
-            ] as const
-          ).map(([id, label]) => (
-            <button
-              key={id}
-              type="button"
-              onClick={() => setMode(id)}
-              className={`flex-1 rounded-md py-1.5 font-medium transition-colors cursor-pointer ${
-                mode === id
-                  ? "bg-[var(--surface)] text-[var(--ink)] shadow-2xs"
-                  : "text-[var(--ink-muted)] hover:text-[var(--ink)]"
-              }`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
+        <CardContent>
+          <Tabs
+            value={mode}
+            onValueChange={(v) => setMode(v as "key" | "password" | "invite")}
+            className="gap-4"
+          >
+            <TabsList className="grid w-full grid-cols-3">
+              <TabsTrigger value="key">Workspace key</TabsTrigger>
+              <TabsTrigger value="password">Password</TabsTrigger>
+              <TabsTrigger value="invite">Invite</TabsTrigger>
+            </TabsList>
 
-        <form onSubmit={submit} className="space-y-3">
-          {mode === "key" && (
-            <div className="space-y-1.5">
-              <label htmlFor="workspace-key" className="text-[12px] text-[var(--ink-muted)]">
-                Workspace key
-              </label>
-              <Input
-                id="workspace-key"
-                type="password"
-                autoComplete="current-password"
-                placeholder="WORKSPACE_KEY from .env"
-                value={key}
-                onChange={(e) => setKey(e.target.value)}
-                required
-              />
-            </div>
-          )}
+            <form onSubmit={submit} className="flex flex-col gap-4">
+              <TabsContent value="key">
+                <FieldGroup className="gap-3">
+                  <Field>
+                    <FieldLabel htmlFor="workspace-key">
+                      Workspace key
+                    </FieldLabel>
+                    <Input
+                      id="workspace-key"
+                      type="password"
+                      autoComplete="current-password"
+                      placeholder="WORKSPACE_KEY from .env"
+                      value={key}
+                      onChange={(e) => setKey(e.target.value)}
+                      required={mode === "key"}
+                    />
+                  </Field>
+                </FieldGroup>
+              </TabsContent>
 
-          {mode === "password" && (
-            <>
-              <div className="space-y-1.5">
-                <label htmlFor="login-username" className="text-[12px] text-[var(--ink-muted)]">
-                  Username
-                </label>
-                <Input
-                  id="login-username"
-                  autoComplete="username"
-                  value={username}
-                  onChange={(e) => setUsername(e.target.value)}
-                  required
-                />
-              </div>
-              <div className="space-y-1.5">
-                <label htmlFor="login-password" className="text-[12px] text-[var(--ink-muted)]">
-                  Password
-                </label>
-                <Input
-                  id="login-password"
-                  type="password"
-                  autoComplete="current-password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  required
-                />
-              </div>
-            </>
-          )}
+              <TabsContent value="password">
+                <FieldGroup className="gap-3">
+                  <Field>
+                    <FieldLabel htmlFor="login-username">Username</FieldLabel>
+                    <Input
+                      id="login-username"
+                      autoComplete="username"
+                      value={username}
+                      onChange={(e) => setUsername(e.target.value)}
+                      required={mode === "password"}
+                    />
+                  </Field>
+                  <Field>
+                    <FieldLabel htmlFor="login-password">Password</FieldLabel>
+                    <Input
+                      id="login-password"
+                      type="password"
+                      autoComplete="current-password"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      required={mode === "password"}
+                    />
+                  </Field>
+                </FieldGroup>
+              </TabsContent>
 
-          {mode === "invite" && (
-            <>
-              <div className="space-y-1.5">
-                <label htmlFor="invite-code" className="text-[12px] text-[var(--ink-muted)]">
-                  Invite code
-                </label>
-                <Input
-                  id="invite-code"
-                  value={code}
-                  onChange={(e) => setCode(e.target.value)}
-                  required
-                />
-              </div>
-              <div className="space-y-1.5">
-                <label htmlFor="invite-name" className="text-[12px] text-[var(--ink-muted)]">
-                  Display name
-                </label>
-                <Input
-                  id="invite-name"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  required
-                />
-              </div>
-              <div className="space-y-1.5">
-                <label htmlFor="invite-username" className="text-[12px] text-[var(--ink-muted)]">
-                  Username
-                </label>
-                <Input
-                  id="invite-username"
-                  value={username}
-                  onChange={(e) => setUsername(e.target.value)}
-                  required
-                />
-              </div>
-              <div className="space-y-1.5">
-                <label htmlFor="invite-password" className="text-[12px] text-[var(--ink-muted)]">
-                  Password (8+ chars)
-                </label>
-                <Input
-                  id="invite-password"
-                  type="password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  required
-                />
-              </div>
-            </>
-          )}
+              <TabsContent value="invite">
+                <FieldGroup className="gap-3">
+                  <Field>
+                    <FieldLabel htmlFor="invite-code">Invite code</FieldLabel>
+                    <Input
+                      id="invite-code"
+                      value={code}
+                      onChange={(e) => setCode(e.target.value)}
+                      required={mode === "invite"}
+                    />
+                  </Field>
+                  <Field>
+                    <FieldLabel htmlFor="invite-name">Display name</FieldLabel>
+                    <Input
+                      id="invite-name"
+                      value={name}
+                      onChange={(e) => setName(e.target.value)}
+                      required={mode === "invite"}
+                    />
+                  </Field>
+                  <Field>
+                    <FieldLabel htmlFor="invite-username">Username</FieldLabel>
+                    <Input
+                      id="invite-username"
+                      value={username}
+                      onChange={(e) => setUsername(e.target.value)}
+                      required={mode === "invite"}
+                    />
+                  </Field>
+                  <Field>
+                    <FieldLabel htmlFor="invite-password">
+                      Password (8+ chars)
+                    </FieldLabel>
+                    <Input
+                      id="invite-password"
+                      type="password"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      required={mode === "invite"}
+                    />
+                  </Field>
+                </FieldGroup>
+              </TabsContent>
 
-          <Button type="submit" className="w-full" disabled={busy}>
-            {busy ? "Signing in…" : mode === "invite" ? "Join workspace" : "Sign in"}
-          </Button>
-        </form>
-      </div>
+              <Button type="submit" className="w-full" disabled={busy}>
+                {busy
+                  ? "Signing in…"
+                  : mode === "invite"
+                    ? "Join workspace"
+                    : "Sign in"}
+              </Button>
+            </form>
+          </Tabs>
+        </CardContent>
+      </Card>
     </main>
   );
 }

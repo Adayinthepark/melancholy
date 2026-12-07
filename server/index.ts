@@ -778,8 +778,9 @@ async function main() {
     void fleetTick(client, SCOPE_KEY).catch(() => {});
   }, 15_000);
 
+  const safeEndpoint = endpoint.replace(/:\/\/[^/@]+@/, "://***@");
   server.listen(PORT, "0.0.0.0", () => {
-    console.log(`[melancholy v2] listening on http://0.0.0.0:${PORT} (rivet: ${endpoint})`);
+    console.log(`[melancholy v2] listening on http://0.0.0.0:${PORT} (rivet: ${safeEndpoint})`);
   });
 
   const shutdown = async () => {

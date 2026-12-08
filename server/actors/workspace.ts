@@ -81,7 +81,7 @@ export const workspaceActor = actor({
           default_auto_drive TEXT NOT NULL DEFAULT 'aggressive',
           step_cooldown_sec INTEGER NOT NULL DEFAULT 300,
           max_consecutive_failures INTEGER NOT NULL DEFAULT 2,
-          global_daily_token_limit INTEGER NOT NULL DEFAULT 2000000
+          global_daily_token_limit INTEGER NOT NULL DEFAULT 0
         )
       `);
       await sql.execute(`INSERT OR IGNORE INTO settings (id) VALUES (1)`);
@@ -134,7 +134,7 @@ export const workspaceActor = actor({
           active_run_state TEXT NOT NULL DEFAULT 'idle',
           active_machine_name TEXT,
           pending_approval_count INTEGER NOT NULL DEFAULT 0,
-          daily_token_limit INTEGER NOT NULL DEFAULT 250000,
+          daily_token_limit INTEGER NOT NULL DEFAULT 0,
           tokens_used_today INTEGER NOT NULL DEFAULT 0,
           usage_day TEXT NOT NULL DEFAULT '',
           visibility TEXT NOT NULL DEFAULT 'org',
@@ -167,7 +167,7 @@ export const workspaceActor = actor({
         defaultAutoDrive: String(row?.default_auto_drive || "aggressive") as WorkspaceAutoDrive,
         stepCooldownSec: Number(row?.step_cooldown_sec ?? 300),
         maxConsecutiveFailures: Number(row?.max_consecutive_failures ?? 2),
-        globalDailyTokenLimit: Number(row?.global_daily_token_limit ?? 2_000_000),
+        globalDailyTokenLimit: Number(row?.global_daily_token_limit ?? 0),
       };
     },
 
@@ -193,8 +193,8 @@ export const workspaceActor = actor({
             : Number(row.max_consecutive_failures ?? 2),
         globalDailyTokenLimit:
           typeof input.globalDailyTokenLimit === "number"
-            ? Math.max(10_000, Math.floor(input.globalDailyTokenLimit))
-            : Number(row.global_daily_token_limit ?? 2_000_000),
+            ? Math.max(0, Math.floor(input.globalDailyTokenLimit))
+            : Number(row.global_daily_token_limit ?? 0),
       };
       await c.db.execute(
         `UPDATE settings

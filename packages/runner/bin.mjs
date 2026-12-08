@@ -29,6 +29,14 @@ function parseArgs(argv) {
   return args;
 }
 
+function computeDynamicSlots() {
+  const totalGb = os.totalmem() / (1024 ** 3);
+  const freeGb = os.freemem() / (1024 ** 3);
+  const ramCap = Math.max(1, Math.min(8, Math.floor(totalGb / 6)));
+  if (freeGb < 2.5) return 1;
+  return ramCap;
+}
+
 function loadConfig(args) {
   let fileCfg = {};
   if (args.config) {
@@ -44,7 +52,8 @@ function loadConfig(args) {
         path.join(os.homedir(), ".local", "state", "melancholy-runner"),
     ),
   );
-  const maxSlots = Math.max(1, Number(args.slots || fileCfg.maxSlots || 2));
+  const rawSlots = args.slots ?? fileCfg.maxSlots;
+  const maxSlots = rawSlots ? Math.max(1, Number(rawSlots)) : 0;
   const permissionMode =
     (args.permission || fileCfg.permissionMode) === "auto" ? "auto" : "default";
   const defaultRepo = args.repo || fileCfg.defaultRepo || "";
@@ -65,7 +74,7 @@ export async function createRunnerClient({
   token,
   sandboxBaseUrl,
   stateDir,
-  maxSlots = 2,
+  maxSlots = 0,
   permissionMode = "default",
   defaultRepo = "",
   agents = [],
@@ -186,13 +195,16 @@ export async function createRunnerClient({
     });
 
     ws.on("open", () => {
-      console.log(`[melancholy-runner] connected to ${wsUrl} (slots=${maxSlots}, mode=${permissionMode})`);
+      const currentSlots = () => (maxSlots > 0 ? maxSlots : computeDynamicSlots());
+      console.log(
+        `[melancholy-runner] connected to ${wsUrl} (slots=${maxSlots > 0 ? maxSlots : `auto(${currentSlots()})`}, mode=${permissionMode})`,
+      );
       const sendHb = () =>
         sendJson({
           type: "heartbeat",
           os: `${os.platform()}/${os.arch()}`,
           agents: detectedAgents,
-          maxSlots,
+          maxSlots: currentSlots(),
           permissionMode,
         });
       sendHb();

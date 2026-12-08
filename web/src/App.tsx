@@ -181,7 +181,14 @@ export function App() {
                       {resources.onlineMachines}/{resources.machines.length || 0}
                     </span>
                     <span aria-hidden="true">·</span>
-                    <span className="font-mono">{resources.budgetPercent}%</span>
+                    <span className="font-mono">
+                      {resources.usedDailyTokens >= 1_000_000
+                        ? `${(resources.usedDailyTokens / 1_000_000).toFixed(1)}M`
+                        : resources.usedDailyTokens >= 1_000
+                          ? `${(resources.usedDailyTokens / 1_000).toFixed(1)}k`
+                          : resources.usedDailyTokens}{" "}
+                      tok
+                    </span>
                   </Button>
                 </TooltipTrigger>
                 <TooltipContent>AI Resources &amp; Auto-Drive</TooltipContent>

@@ -138,7 +138,7 @@ export function ProjectPage({
   const [autoDraft, setAutoDraft] = useState<AutoDriveMode>("inherit");
   const [execDraft, setExecDraft] = useState<ExecutionKind>("auto");
   const [agentDraft, setAgentDraft] = useState<string>(ANY_AGENT);
-  const [budgetDraft, setBudgetDraft] = useState("250000");
+  const [budgetDraft, setBudgetDraft] = useState("");
   const [visDraft, setVisDraft] = useState<Visibility>("org");
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -152,7 +152,9 @@ export function ProjectPage({
       setAutoDraft(data.meta.autoDrive);
       setExecDraft(data.meta.executionKind);
       setAgentDraft(data.meta.preferredAgent || ANY_AGENT);
-      setBudgetDraft(String(data.meta.dailyTokenLimit));
+      setBudgetDraft(
+        data.meta.dailyTokenLimit > 0 ? String(data.meta.dailyTokenLimit) : "",
+      );
       setVisDraft(data.meta.visibility);
     } catch (err) {
       toast.error(
@@ -202,6 +204,7 @@ export function ProjectPage({
   async function saveContext(e: React.FormEvent) {
     e.preventDefault();
     try {
+      const parsedBudget = budgetDraft.trim() ? Number(budgetDraft) : 0;
       await patch(`/projects/${projectId}`, {
         title: titleDraft.trim(),
         brief: briefDraft,
@@ -211,7 +214,10 @@ export function ProjectPage({
         preferredAgent: (agentDraft === ANY_AGENT
           ? null
           : agentDraft) as CodingAgentName | null,
-        dailyTokenLimit: Number(budgetDraft) || 250_000,
+        dailyTokenLimit:
+          Number.isFinite(parsedBudget) && parsedBudget > 0
+            ? Math.floor(parsedBudget)
+            : 0,
         visibility: visDraft,
       });
       toast.success("Project context saved.");
@@ -513,13 +519,14 @@ export function ProjectPage({
 
                       <Field>
                         <FieldLabel htmlFor="ctx-budget">
-                          Daily token cap
+                          Task token limit
                         </FieldLabel>
                         <Input
                           id="ctx-budget"
                           type="number"
-                          min={10000}
+                          min={0}
                           step={10000}
+                          placeholder="Unlimited"
                           value={budgetDraft}
                           onChange={(e) => setBudgetDraft(e.target.value)}
                         />

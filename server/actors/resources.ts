@@ -73,7 +73,7 @@ export const resourcesActor = actor({
           token_hash TEXT NOT NULL UNIQUE,
           os TEXT NOT NULL DEFAULT 'unknown',
           agents_json TEXT NOT NULL DEFAULT '["claude","codex"]',
-          max_slots INTEGER NOT NULL DEFAULT 2,
+          max_slots INTEGER NOT NULL DEFAULT 0,
           permission_mode TEXT NOT NULL DEFAULT 'default',
           last_seen_at INTEGER NOT NULL DEFAULT 0,
           created_at INTEGER NOT NULL
@@ -88,7 +88,7 @@ export const resourcesActor = actor({
           base_url TEXT,
           default_model TEXT NOT NULL,
           encrypted_secret TEXT NOT NULL,
-          daily_token_limit INTEGER NOT NULL DEFAULT 1000000,
+          daily_token_limit INTEGER NOT NULL DEFAULT 0,
           tokens_used_today INTEGER NOT NULL DEFAULT 0,
           usage_day TEXT NOT NULL DEFAULT '',
           priority INTEGER NOT NULL DEFAULT 100,
@@ -124,7 +124,7 @@ export const resourcesActor = actor({
   }),
 
   actions: {
-    getSnapshot: async (c, globalDailyLimit = 2_000_000): Promise<ResourceSnapshot> => {
+    getSnapshot: async (c, globalDailyLimit = 0): Promise<ResourceSnapshot> => {
       const now = Date.now();
       const day = todayKey();
       await c.db.execute("DELETE FROM leases WHERE expires_at < ?", now);
@@ -155,7 +155,7 @@ export const resourcesActor = actor({
           name: m.name,
           os: m.os,
           agents,
-          maxSlots: Number(m.max_slots || 1),
+          maxSlots: Number(m.max_slots || 0),
           activeSlots: slotCounts.get(m.id) || 0,
           status: online ? "online" : "offline",
           permissionMode: m.permission_mode === "auto" ? "auto" : "default",
@@ -181,11 +181,9 @@ export const resourcesActor = actor({
       }));
 
       const onlineMachines = machines.filter((m) => m.status === "online");
-      const totalSlots = onlineMachines.reduce((acc, m) => acc + m.maxSlots, 0);
+      const totalSlots = onlineMachines.reduce((acc, m) => acc + (m.maxSlots || 1), 0);
       const usedSlots = onlineMachines.reduce((acc, m) => acc + m.activeSlots, 0);
-      const totalDailyTokens =
-        tokenAccounts.filter((t) => t.enabled).reduce((acc, t) => acc + t.dailyTokenLimit, 0) ||
-        globalDailyLimit;
+      const totalDailyTokens = globalDailyLimit > 0 ? globalDailyLimit : 0;
       const usedDailyTokens = tokenAccounts.reduce((acc, t) => acc + t.tokensUsedToday, 0);
       const budgetPercent =
         totalDailyTokens > 0 ? Math.min(100, Math.round((usedDailyTokens / totalDailyTokens) * 100)) : 0;
@@ -210,7 +208,10 @@ export const resourcesActor = actor({
       if (!name) throw new UserError("Machine name is required.");
       const id = "m-" + crypto.randomUUID().slice(0, 8);
       const token = "mlr_" + randomToken(24);
-      const maxSlots = Math.max(1, Math.min(16, Math.floor(input.maxSlots ?? 2)));
+      const maxSlots =
+        typeof input.maxSlots === "number" && input.maxSlots > 0
+          ? Math.max(1, Math.min(16, Math.floor(input.maxSlots)))
+          : 0;
       const perm = input.permissionMode === "auto" ? "auto" : "default";
       const now = Date.now();
       await c.db.execute(
@@ -323,7 +324,10 @@ export const resourcesActor = actor({
       }
       const id = "tok-" + crypto.randomUUID().slice(0, 8);
       const now = Date.now();
-      const dailyLimit = Math.max(10_000, Math.floor(input.dailyTokenLimit ?? 1_000_000));
+      const dailyLimit =
+        typeof input.dailyTokenLimit === "number" && input.dailyTokenLimit > 0
+          ? Math.floor(input.dailyTokenLimit)
+          : 0;
       const priority = Math.floor(input.priority ?? 100);
       const sealed = sealSecret(apiKey, id);
 
@@ -369,7 +373,7 @@ export const resourcesActor = actor({
         `UPDATE token_accounts SET enabled = ?, daily_token_limit = ?, default_model = ?, priority = ?
          WHERE id = ?`,
         input.enabled !== undefined ? (input.enabled ? 1 : 0) : row.enabled,
-        input.dailyTokenLimit !== undefined ? Math.max(10_000, Math.floor(input.dailyTokenLimit)) : row.daily_token_limit,
+        input.dailyTokenLimit !== undefined ? Math.max(0, Math.floor(input.dailyTokenLimit)) : row.daily_token_limit,
         input.defaultModel?.trim() || row.default_model,
         input.priority !== undefined ? Math.floor(input.priority) : row.priority,
         input.id,
@@ -391,7 +395,7 @@ export const resourcesActor = actor({
         executionKind: "auto" | "lightweight" | "machine";
         hasRepo: boolean;
         preferredAgent?: CodingAgentName | null;
-        globalDailyTokenLimit: number;
+        globalDailyTokenLimit?: number;
       },
     ): Promise<LeaseGrant | null> => {
       const now = Date.now();
@@ -404,7 +408,6 @@ export const resourcesActor = actor({
       );
       if (existingLease) return null;
 
-      // Check global daily token cap
       const tokenRows = await c.db.execute<TokenRow>(
         "SELECT * FROM token_accounts ORDER BY priority ASC, created_at ASC",
       );
@@ -412,16 +415,12 @@ export const resourcesActor = actor({
         (acc, t) => acc + (t.usage_day === day ? Number(t.tokens_used_today || 0) : 0),
         0,
       );
-      if (usedGlobally >= input.globalDailyTokenLimit) {
+      if (input.globalDailyTokenLimit && input.globalDailyTokenLimit > 0 && usedGlobally >= input.globalDailyTokenLimit) {
         return null;
       }
 
-      // Select first enabled token account with remaining daily budget
-      const availableToken = tokenRows.find((t) => {
-        if (!t.enabled) return false;
-        const used = t.usage_day === day ? Number(t.tokens_used_today || 0) : 0;
-        return used < Number(t.daily_token_limit || 0);
-      });
+      // Select first enabled LLM key (no artificial per-key token cap)
+      const availableToken = tokenRows.find((t) => Boolean(t.enabled));
 
       let unsealedToken: LeaseGrant["tokenAccount"] = null;
       if (availableToken) {
@@ -457,7 +456,8 @@ export const resourcesActor = actor({
           const online = isMachineConnected(m.id);
           if (!online) return false;
           const used = usedByMachine.get(m.id) || 0;
-          if (used >= Number(m.max_slots || 1)) return false;
+          const capacity = Number(m.max_slots || 0) || 1;
+          if (used >= capacity) return false;
           if (!input.preferredAgent) return true;
           try {
             const agents = JSON.parse(m.agents_json) as string[];

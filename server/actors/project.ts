@@ -75,7 +75,7 @@ function rowToMeta(row: MetaRow): ProjectMeta {
     autoDrive: row.auto_drive as AutoDriveMode,
     executionKind: row.execution_kind as ExecutionKind,
     preferredAgent: (row.preferred_agent || null) as CodingAgentName | null,
-    dailyTokenLimit: Number(row.daily_token_limit || 250_000),
+    dailyTokenLimit: Number(row.daily_token_limit || 0),
     tokensUsedToday: row.usage_day === day ? Number(row.tokens_used_today || 0) : 0,
     latestSummary: row.latest_summary || "",
     nextStep: row.next_step || "",
@@ -133,7 +133,7 @@ export const projectActor = actor({
           auto_drive TEXT NOT NULL DEFAULT 'inherit',
           execution_kind TEXT NOT NULL DEFAULT 'auto',
           preferred_agent TEXT,
-          daily_token_limit INTEGER NOT NULL DEFAULT 250000,
+          daily_token_limit INTEGER NOT NULL DEFAULT 0,
           tokens_used_today INTEGER NOT NULL DEFAULT 0,
           usage_day TEXT NOT NULL DEFAULT '',
           latest_summary TEXT NOT NULL DEFAULT '',
@@ -295,7 +295,7 @@ export const projectActor = actor({
         patch.executionKind ?? existing.execution_kind,
         patch.preferredAgent !== undefined ? patch.preferredAgent : existing.preferred_agent,
         patch.dailyTokenLimit !== undefined
-          ? Math.max(10_000, Math.floor(patch.dailyTokenLimit))
+          ? Math.max(0, Math.floor(patch.dailyTokenLimit))
           : existing.daily_token_limit,
         nextTokens,
         day,

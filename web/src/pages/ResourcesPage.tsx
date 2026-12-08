@@ -52,6 +52,14 @@ import type {
   WorkspaceSnapshot,
 } from "@shared/types";
 
+const DEFAULT_MODELS: Record<TokenProvider, string> = {
+  openai: "gpt-4.1-mini",
+  anthropic: "claude-sonnet-4-5",
+  openrouter: "openai/gpt-4.1-mini",
+  deepseek: "deepseek-chat",
+  custom: "gpt-4.1-mini",
+};
+
 export function ResourcesPage({
   workspace,
   onBack,
@@ -64,22 +72,20 @@ export function ResourcesPage({
   const isOwner = workspace.me.role === "owner";
   const { resources, settings } = workspace;
 
-  // Machine form
+  // Machine form (concurrency auto-scales dynamically from each runner's RAM/load)
   const [machineName, setMachineName] = useState("");
-  const [machineSlots, setMachineSlots] = useState("2");
   const [machinePerm, setMachinePerm] = useState<"default" | "auto">("default");
   const [createdMachine, setCreatedMachine] = useState<{
     machine: MachineInfo;
     token: string;
   } | null>(null);
 
-  // Token account form
+  // LLM API key form (no per-key token limits; optional limits live per task)
   const [tokName, setTokName] = useState("");
   const [tokProvider, setTokProvider] = useState<TokenProvider>("openai");
   const [tokKey, setTokKey] = useState("");
-  const [tokModel, setTokModel] = useState("gpt-4.1-mini");
+  const [tokModel, setTokModel] = useState(DEFAULT_MODELS.openai);
   const [tokBaseUrl, setTokBaseUrl] = useState("");
-  const [tokLimit, setTokLimit] = useState("1000000");
 
   // Auto-drive policy form
   const [defaultAuto, setDefaultAuto] = useState<WorkspaceAutoDrive>(
@@ -89,9 +95,14 @@ export function ResourcesPage({
   const [maxFail, setMaxFail] = useState(
     String(settings.maxConsecutiveFailures),
   );
-  const [globalLimit, setGlobalLimit] = useState(
-    String(settings.globalDailyTokenLimit),
-  );
+
+  function handleProviderChange(next: TokenProvider) {
+    const prevDefault = DEFAULT_MODELS[tokProvider];
+    setTokProvider(next);
+    if (!tokModel.trim() || tokModel === prevDefault) {
+      setTokModel(DEFAULT_MODELS[next]);
+    }
+  }
 
   async function addMachine(e: React.FormEvent) {
     e.preventDefault();
@@ -101,7 +112,6 @@ export function ResourcesPage({
         "/resources/machines",
         {
           name: machineName.trim(),
-          maxSlots: Number(machineSlots) || 2,
           permissionMode: machinePerm,
         },
       );
@@ -123,17 +133,16 @@ export function ResourcesPage({
         name: tokName.trim(),
         provider: tokProvider,
         apiKey: tokKey.trim(),
-        defaultModel: tokModel.trim() || "gpt-4.1-mini",
+        defaultModel: tokModel.trim() || DEFAULT_MODELS[tokProvider],
         baseUrl: tokBaseUrl.trim() || null,
-        dailyTokenLimit: Number(tokLimit) || 1_000_000,
       });
       setTokName("");
       setTokKey("");
       setTokBaseUrl("");
-      toast.success("Token account added and encrypted.");
+      toast.success("API key added and encrypted.");
       await onRefresh();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Could not add token");
+      toast.error(err instanceof Error ? err.message : "Could not add key");
     }
   }
 
@@ -144,7 +153,6 @@ export function ResourcesPage({
         defaultAutoDrive: defaultAuto,
         stepCooldownSec: Number(cooldown) || 300,
         maxConsecutiveFailures: Number(maxFail) || 2,
-        globalDailyTokenLimit: Number(globalLimit) || 2_000_000,
       });
       toast.success("Auto-drive policy updated.");
       await onRefresh();
@@ -174,8 +182,8 @@ export function ResourcesPage({
             AI Resources
           </h1>
           <p className="text-xs text-muted-foreground">
-            Pool machines and token budgets; Auto-Drive allocates them by
-            project rank.
+            Pool machines and LLM keys; Auto-Drive allocates capacity
+            dynamically by project rank.
           </p>
         </div>
       </div>
@@ -192,22 +200,23 @@ export function ResourcesPage({
             </CardTitle>
           </CardHeader>
           <CardContent className="text-xs text-muted-foreground">
-            {resources.usedSlots}/{resources.totalSlots} slots busy
+            {resources.totalSlots > 0
+              ? `${resources.usedSlots}/${resources.totalSlots} slots busy`
+              : "Auto-scaled on connect"}
           </CardContent>
         </Card>
 
         <Card size="sm">
           <CardHeader className="gap-0.5">
             <CardDescription className="text-[11px] uppercase tracking-wider">
-              Token burn
+              Tokens today
             </CardDescription>
-            <CardTitle className="text-lg font-semibold tabular-nums">
-              {resources.budgetPercent}%
+            <CardTitle className="font-mono text-lg font-semibold tabular-nums">
+              {resources.usedDailyTokens.toLocaleString()}
             </CardTitle>
           </CardHeader>
-          <CardContent className="truncate font-mono text-xs text-muted-foreground">
-            {resources.usedDailyTokens.toLocaleString()} /{" "}
-            {resources.totalDailyTokens.toLocaleString()}
+          <CardContent className="text-xs text-muted-foreground">
+            Metered · optional per-task cap
           </CardContent>
         </Card>
 
@@ -234,8 +243,8 @@ export function ResourcesPage({
             Machines (sandbox-agent runners)
           </CardTitle>
           <CardDescription>
-            Connect dev machines over outbound WebSocket with per-project git
-            worktrees.
+            Connect dev machines over outbound WebSocket. Concurrency scales
+            automatically from each machine&apos;s memory and load.
           </CardDescription>
         </CardHeader>
 
@@ -272,7 +281,9 @@ export function ResourcesPage({
                           variant="secondary"
                           className="font-mono text-[11px]"
                         >
-                          {m.activeSlots}/{m.maxSlots} slots
+                          {m.maxSlots > 0
+                            ? `${m.activeSlots}/${m.maxSlots} slots`
+                            : "auto slots"}
                         </Badge>
                         <Badge variant="outline" className="text-[11px]">
                           {m.permissionMode}
@@ -318,7 +329,7 @@ export function ResourcesPage({
               </AlertTitle>
               <AlertDescription className="mt-2 flex min-w-0 flex-col gap-2">
                 <pre className="w-full max-w-full overflow-x-auto rounded-md border bg-muted/60 p-2.5 font-mono text-xs text-foreground">
-                  {`export MELANCHOLY_RUNNER_TOKEN="${createdMachine.token}"\nnpx --yes @melancholy/runner --url ${origin} --slots ${createdMachine.machine.maxSlots} --permission ${createdMachine.machine.permissionMode}`}
+                  {`export MELANCHOLY_RUNNER_TOKEN="${createdMachine.token}"\nnpx --yes @melancholy/runner --url ${origin} --permission ${createdMachine.machine.permissionMode}`}
                 </pre>
                 <div>
                   <Button
@@ -326,7 +337,7 @@ export function ResourcesPage({
                     variant="outline"
                     onClick={() => {
                       void navigator.clipboard.writeText(
-                        `export MELANCHOLY_RUNNER_TOKEN="${createdMachine.token}"\nnode packages/runner/bin.mjs --url ${origin} --slots ${createdMachine.machine.maxSlots} --permission ${createdMachine.machine.permissionMode}`,
+                        `export MELANCHOLY_RUNNER_TOKEN="${createdMachine.token}"\nnode packages/runner/bin.mjs --url ${origin} --permission ${createdMachine.machine.permissionMode}`,
                       );
                       toast.success("Copied command.");
                     }}
@@ -350,17 +361,7 @@ export function ResourcesPage({
                   placeholder="Machine name (e.g. Mac Studio)"
                   value={machineName}
                   onChange={(e) => setMachineName(e.target.value)}
-                  className="min-w-[160px] flex-1"
-                />
-                <Input
-                  type="number"
-                  min={1}
-                  max={16}
-                  value={machineSlots}
-                  onChange={(e) => setMachineSlots(e.target.value)}
-                  aria-label="Max concurrent slots"
-                  title="Concurrent worktree slots"
-                  className="w-20"
+                  className="min-w-[180px] flex-1"
                 />
                 <Select
                   value={machinePerm}
@@ -391,15 +392,15 @@ export function ResourcesPage({
         </CardContent>
       </Card>
 
-      {/* Token Accounts section */}
+      {/* LLM Keys section */}
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-sm font-semibold">
             <KeyRound className="size-4 text-muted-foreground" />
-            Tokens &amp; API Accounts
+            LLM API Keys
           </CardTitle>
           <CardDescription>
-            API keys are AES-GCM encrypted at rest and metered per day.
+            API keys are AES-GCM encrypted at rest with no per-key token caps.
           </CardDescription>
         </CardHeader>
 
@@ -410,7 +411,7 @@ export function ResourcesPage({
                 <EmptyMedia variant="icon">
                   <KeyRound className="size-4" />
                 </EmptyMedia>
-                <EmptyTitle>No token accounts configured</EmptyTitle>
+                <EmptyTitle>No LLM API keys configured</EmptyTitle>
                 <EmptyDescription>
                   Add an OpenAI, Anthropic, OpenRouter, or DeepSeek key to power
                   live 2c4g Pi research passes.
@@ -438,8 +439,7 @@ export function ResourcesPage({
                         </Badge>
                       </div>
                       <div className="mt-0.5 font-mono text-xs text-muted-foreground">
-                        Today: {t.tokensUsedToday.toLocaleString()} /{" "}
-                        {t.dailyTokenLimit.toLocaleString()} tokens
+                        Today: {t.tokensUsedToday.toLocaleString()} tokens used
                       </div>
                     </div>
                     {isOwner && (
@@ -469,7 +469,7 @@ export function ResourcesPage({
                               <Trash2 className="size-3.5" />
                             </Button>
                           </TooltipTrigger>
-                          <TooltipContent>Delete token account</TooltipContent>
+                          <TooltipContent>Delete API key</TooltipContent>
                         </Tooltip>
                       </div>
                     )}
@@ -487,13 +487,13 @@ export function ResourcesPage({
                 className="grid grid-cols-1 gap-2.5 sm:grid-cols-2"
               >
                 <Input
-                  placeholder="Account label (e.g. OpenAI Main)"
+                  placeholder="Account label (e.g. DeepSeek)"
                   value={tokName}
                   onChange={(e) => setTokName(e.target.value)}
                 />
                 <Select
                   value={tokProvider}
-                  onValueChange={(v) => setTokProvider(v as TokenProvider)}
+                  onValueChange={(v) => handleProviderChange(v as TokenProvider)}
                 >
                   <SelectTrigger aria-label="Token provider" className="w-full">
                     <SelectValue />
@@ -517,26 +517,17 @@ export function ResourcesPage({
                   onChange={(e) => setTokKey(e.target.value)}
                 />
                 <Input
-                  placeholder="Default model (e.g. gpt-4.1-mini)"
+                  placeholder="Default model"
                   value={tokModel}
                   onChange={(e) => setTokModel(e.target.value)}
                   className="font-mono text-xs"
                 />
-                <Input
-                  placeholder="Custom base URL (optional)"
-                  value={tokBaseUrl}
-                  onChange={(e) => setTokBaseUrl(e.target.value)}
-                  className="font-mono text-xs"
-                />
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 sm:col-span-2">
                   <Input
-                    type="number"
-                    min={10000}
-                    step={10000}
-                    value={tokLimit}
-                    onChange={(e) => setTokLimit(e.target.value)}
-                    aria-label="Daily token limit"
-                    className="flex-1"
+                    placeholder="Custom base URL (optional)"
+                    value={tokBaseUrl}
+                    onChange={(e) => setTokBaseUrl(e.target.value)}
+                    className="flex-1 font-mono text-xs"
                   />
                   <Button type="submit" size="default">
                     <Plus data-icon="inline-start" className="size-3.5" />
@@ -557,14 +548,14 @@ export function ResourcesPage({
               Auto-Drive Policy
             </CardTitle>
             <CardDescription>
-              Control how new ideas start, cooldown cadence, and global token
-              guardrails.
+              Control how new ideas start, cooldown cadence, and failure
+              escalation.
             </CardDescription>
           </CardHeader>
           <form onSubmit={savePolicy} className="flex flex-col gap-4">
             <CardContent>
               <FieldGroup className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <Field>
+                <Field className="sm:col-span-2">
                   <FieldLabel htmlFor="default-auto-drive">
                     Default auto-drive behavior
                   </FieldLabel>
@@ -593,20 +584,6 @@ export function ResourcesPage({
                       </SelectGroup>
                     </SelectContent>
                   </Select>
-                </Field>
-
-                <Field>
-                  <FieldLabel htmlFor="global-daily-cap">
-                    Global daily token cap
-                  </FieldLabel>
-                  <Input
-                    id="global-daily-cap"
-                    type="number"
-                    min={10000}
-                    step={10000}
-                    value={globalLimit}
-                    onChange={(e) => setGlobalLimit(e.target.value)}
-                  />
                 </Field>
 
                 <Field>

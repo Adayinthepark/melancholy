@@ -54,7 +54,7 @@ export async function runProjectStep(
     if (meta.status !== "active") return { started: false, reason: `status_${meta.status}` };
     const pending = await project.countPendingApprovals();
     if (pending > 0) return { started: false, reason: "pending_approval" };
-    if (meta.tokensUsedToday >= meta.dailyTokenLimit) {
+    if (meta.dailyTokenLimit > 0 && meta.tokensUsedToday >= meta.dailyTokenLimit) {
       return { started: false, reason: "project_budget_exhausted" };
     }
     if (meta.lastRunAt && Date.now() - meta.lastRunAt < settings.stepCooldownSec * 1000) {
@@ -67,7 +67,7 @@ export async function runProjectStep(
     executionKind: meta.executionKind,
     hasRepo: Boolean(meta.repoUrl),
     preferredAgent: meta.preferredAgent,
-    globalDailyTokenLimit: settings.globalDailyTokenLimit,
+    globalDailyTokenLimit: 0,
   });
 
   if (!lease) {

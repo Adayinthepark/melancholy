@@ -79,7 +79,7 @@ describe("Melancholy v2 Rivet Actors & Auto-Drive", () => {
     expect(await ws.verifySession(redeemed.token)).toBeNull();
   });
 
-  test("resource pool encrypts keys, enforces budgets, and accounts usage idempotently", async (c) => {
+  test("resource pool encrypts keys, has no per-key cap, and accounts usage idempotently", async (c) => {
     const { client } = await setupTest(c, registry);
     const scope = "res-" + crypto.randomUUID().slice(0, 8);
     const res = client.resources.getOrCreate([scope]);
@@ -89,17 +89,17 @@ describe("Melancholy v2 Rivet Actors & Auto-Drive", () => {
       provider: "openai",
       apiKey: "sk-secret-value-never-exposed",
       defaultModel: "gpt-4.1-mini",
-      dailyTokenLimit: 1000,
     });
     expect(tok.name).toBe("OpenAI Primary");
-    const snap = await res.getSnapshot(1000);
+    expect(tok.dailyTokenLimit).toBe(0);
+    const snap = await res.getSnapshot(0);
     expect(JSON.stringify(snap)).not.toContain("sk-secret-value-never-exposed");
 
     const lease1 = await res.acquireLease({
       projectId: "proj-1",
       executionKind: "lightweight",
       hasRepo: false,
-      globalDailyTokenLimit: 1000,
+      globalDailyTokenLimit: 0,
     });
     expect(lease1?.kind).toBe("lightweight");
     expect(lease1?.tokenAccount?.apiKey).toBe("sk-secret-value-never-exposed");
@@ -117,17 +117,30 @@ describe("Melancholy v2 Rivet Actors & Auto-Drive", () => {
       projectId: "proj-1",
       tokensUsed: 600,
     });
-    const afterRelease = await res.getSnapshot(1000);
+    const afterRelease = await res.getSnapshot(0);
     expect(afterRelease.usedDailyTokens).toBe(600);
 
-    // Exhausting daily cap blocks further leases
+    // Unlimited key still grants leases without artificial per-key cap
     const lease2 = await res.acquireLease({
       projectId: "proj-2",
       executionKind: "lightweight",
       hasRepo: false,
+      globalDailyTokenLimit: 0,
+    });
+    expect(lease2?.tokenAccount?.apiKey).toBe("sk-secret-value-never-exposed");
+    await res.releaseLease({
+      leaseId: lease2!.leaseId,
+      projectId: "proj-2",
+    });
+
+    // Optional explicit limit still blocks when configured (> 0)
+    const leaseBlocked = await res.acquireLease({
+      projectId: "proj-3",
+      executionKind: "lightweight",
+      hasRepo: false,
       globalDailyTokenLimit: 500,
     });
-    expect(lease2).toBeNull();
+    expect(leaseBlocked).toBeNull();
   });
 
   test("project step drafts brief, deduplicates events, and resolves needs_you approval", async (c) => {

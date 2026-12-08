@@ -31,14 +31,25 @@ test("Clear list capture, aggressive auto-drive, approval flow, resources pool, 
   await expect(page.getByRole("dialog", { name: "Action details" })).toBeVisible();
   await page.keyboard.press("Escape");
 
-  // Answer pending question
-  await page.getByRole("button", { name: "Refine plan & research" }).click();
+  // Answer pending question (also verify approval card is not squished by flex scroll)
+  const answerBtn = page.getByRole("button", { name: "Refine plan & research" });
+  await expect(answerBtn).toBeVisible();
+  const cardBox = await page.locator('[data-slot="card"]', { hasText: "Decision needed" }).boundingBox();
+  expect(cardBox?.height ?? 0).toBeGreaterThan(100);
+  await answerBtn.click();
   await expect(page.getByText(/Answered by Owner/)).toBeVisible();
 
   // Return to Clear list and check Resources pool
   await page.getByRole("button", { name: "Back to list" }).click();
   await page.getByRole("button", { name: "Open AI resources" }).click();
   await expect(page.getByRole("heading", { name: "AI Resources" })).toBeVisible();
+
+  // Built-in server is listed and renameable
+  await expect(page.getByText("Built-in", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Rename Server" }).click();
+  await page.getByLabel("Rename machine").fill("Tokyo");
+  await page.getByRole("button", { name: "Save name" }).click();
+  await expect(page.getByText("Tokyo", { exact: true })).toBeVisible();
 
   // Register a machine and verify one-time token command appears
   await page.getByPlaceholder("Machine name (e.g. Mac Studio)").fill("Mac Studio");

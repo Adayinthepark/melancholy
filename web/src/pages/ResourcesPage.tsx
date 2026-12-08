@@ -1,12 +1,15 @@
 import { Fragment, useState } from "react";
 import {
   ArrowLeft,
+  Check,
   Copy,
   KeyRound,
+  Pencil,
   Plus,
   Server,
   Terminal,
   Trash2,
+  X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -72,9 +75,11 @@ export function ResourcesPage({
   const isOwner = workspace.me.role === "owner";
   const { resources, settings } = workspace;
 
-  // Machine form (concurrency auto-scales dynamically from each runner's RAM/load)
+  // Machine form & inline rename
   const [machineName, setMachineName] = useState("");
   const [machinePerm, setMachinePerm] = useState<"default" | "auto">("default");
+  const [editingMachineId, setEditingMachineId] = useState<string | null>(null);
+  const [editingMachineName, setEditingMachineName] = useState("");
   const [createdMachine, setCreatedMachine] = useState<{
     machine: MachineInfo;
     token: string;
@@ -121,6 +126,22 @@ export function ResourcesPage({
     } catch (err) {
       toast.error(
         err instanceof Error ? err.message : "Could not add machine",
+      );
+    }
+  }
+
+  async function saveMachineRename(machineId: string) {
+    const trimmed = editingMachineName.trim();
+    if (!trimmed) return;
+    try {
+      await patch(`/resources/machines/${machineId}`, { name: trimmed });
+      setEditingMachineId(null);
+      setEditingMachineName("");
+      toast.success("Machine renamed.");
+      await onRefresh();
+    } catch (err) {
+      toast.error(
+        err instanceof Error ? err.message : "Could not rename machine",
       );
     }
   }
@@ -240,11 +261,11 @@ export function ResourcesPage({
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-sm font-semibold">
             <Server className="size-4 text-muted-foreground" />
-            Machines (sandbox-agent runners)
+            Machines
           </CardTitle>
           <CardDescription>
-            Connect dev machines over outbound WebSocket. Concurrency scales
-            automatically from each machine&apos;s memory and load.
+            Built-in server runs lightweight research passes; connect external
+            dev machines over WebSocket with auto-scaled concurrency.
           </CardDescription>
         </CardHeader>
 
@@ -255,69 +276,147 @@ export function ResourcesPage({
                 <EmptyMedia variant="icon">
                   <Server className="size-4" />
                 </EmptyMedia>
-                <EmptyTitle>No coding machines connected</EmptyTitle>
+                <EmptyTitle>No machines registered</EmptyTitle>
                 <EmptyDescription>
-                  Lightweight idea research still runs automatically on this
-                  2c4g server.
+                  Add a coding machine below to run repository tasks.
                 </EmptyDescription>
               </EmptyHeader>
             </Empty>
           ) : (
             <div className="overflow-hidden rounded-lg border">
-              {resources.machines.map((m, idx) => (
-                <Fragment key={m.id}>
-                  {idx > 0 && <Separator />}
-                  <div className="flex items-center justify-between gap-3 px-3 py-2.5">
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span
-                          className="status-dot"
-                          data-state={
-                            m.status === "online" ? "succeeded" : "idle"
-                          }
-                        />
-                        <span className="text-sm font-medium">{m.name}</span>
-                        <Badge
-                          variant="secondary"
-                          className="font-mono text-[11px]"
-                        >
-                          {m.maxSlots > 0
-                            ? `${m.activeSlots}/${m.maxSlots} slots`
-                            : "auto slots"}
-                        </Badge>
-                        <Badge variant="outline" className="text-[11px]">
-                          {m.permissionMode}
-                        </Badge>
-                      </div>
-                      <div className="mt-0.5 truncate font-mono text-xs text-muted-foreground">
-                        {m.os} ·{" "}
-                        {m.agents.length
-                          ? m.agents.join(", ")
-                          : "waiting for heartbeat"}
-                      </div>
-                    </div>
-                    {isOwner && (
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <Button
-                            variant="ghost"
-                            size="icon-xs"
-                            aria-label={`Remove ${m.name}`}
-                            onClick={() =>
-                              void del(`/resources/machines/${m.id}`).then(() =>
-                                onRefresh(),
-                              )
-                            }
+              {resources.machines.map((m, idx) => {
+                const isEditing = editingMachineId === m.id;
+                return (
+                  <Fragment key={m.id}>
+                    {idx > 0 && <Separator />}
+                    <div className="flex items-center justify-between gap-3 px-3 py-2.5">
+                      <div className="min-w-0 flex-1">
+                        {isEditing ? (
+                          <form
+                            onSubmit={(e) => {
+                              e.preventDefault();
+                              void saveMachineRename(m.id);
+                            }}
+                            className="flex items-center gap-1.5"
                           >
-                            <Trash2 className="size-3.5" />
-                          </Button>
-                        </TooltipTrigger>
-                        <TooltipContent>Remove machine</TooltipContent>
-                      </Tooltip>
-                    )}
-                  </div>
-                </Fragment>
-              ))}
+                            <Input
+                              aria-label="Rename machine"
+                              value={editingMachineName}
+                              onChange={(e) =>
+                                setEditingMachineName(e.target.value)
+                              }
+                              onKeyDown={(e) => {
+                                if (e.key === "Escape") {
+                                  setEditingMachineId(null);
+                                  setEditingMachineName("");
+                                }
+                              }}
+                              autoFocus
+                              className="h-7 max-w-[240px] text-sm"
+                            />
+                            <Button
+                              type="submit"
+                              variant="default"
+                              size="icon-xs"
+                              aria-label="Save name"
+                            >
+                              <Check className="size-3.5" />
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon-xs"
+                              aria-label="Cancel rename"
+                              onClick={() => {
+                                setEditingMachineId(null);
+                                setEditingMachineName("");
+                              }}
+                            >
+                              <X className="size-3.5" />
+                            </Button>
+                          </form>
+                        ) : (
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span
+                              className="status-dot"
+                              data-state={
+                                m.status === "online" ? "succeeded" : "idle"
+                              }
+                            />
+                            <span className="text-sm font-medium">
+                              {m.name}
+                            </span>
+                            {m.isBuiltin && (
+                              <Badge variant="outline" className="text-[11px]">
+                                Built-in
+                              </Badge>
+                            )}
+                            <Badge
+                              variant="secondary"
+                              className="font-mono text-[11px]"
+                            >
+                              {m.maxSlots > 0
+                                ? `${m.activeSlots}/${m.maxSlots} slots`
+                                : "auto slots"}
+                            </Badge>
+                            {!m.isBuiltin && (
+                              <Badge variant="outline" className="text-[11px]">
+                                {m.permissionMode}
+                              </Badge>
+                            )}
+                          </div>
+                        )}
+                        <div className="mt-0.5 truncate font-mono text-xs text-muted-foreground">
+                          {m.os} ·{" "}
+                          {m.agents.length
+                            ? m.agents.join(", ")
+                            : "waiting for heartbeat"}
+                        </div>
+                      </div>
+
+                      {isOwner && !isEditing && (
+                        <div className="flex shrink-0 items-center gap-0.5">
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <Button
+                                variant="ghost"
+                                size="icon-xs"
+                                aria-label={`Rename ${m.name}`}
+                                onClick={() => {
+                                  setEditingMachineId(m.id);
+                                  setEditingMachineName(m.name);
+                                }}
+                              >
+                                <Pencil className="size-3.5" />
+                              </Button>
+                            </TooltipTrigger>
+                            <TooltipContent>Rename</TooltipContent>
+                          </Tooltip>
+                          {!m.isBuiltin && (
+                            <Tooltip>
+                              <TooltipTrigger asChild>
+                                <Button
+                                  variant="ghost"
+                                  size="icon-xs"
+                                  aria-label={`Remove ${m.name}`}
+                                  onClick={() =>
+                                    void del(`/resources/machines/${m.id}`).then(
+                                      () => onRefresh(),
+                                    )
+                                  }
+                                >
+                                  <Trash2 className="size-3.5" />
+                                </Button>
+                              </TooltipTrigger>
+                              <TooltipContent>Remove machine</TooltipContent>
+                            </Tooltip>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  </Fragment>
+                );
+              })}
             </div>
           )}
 
@@ -414,7 +513,7 @@ export function ResourcesPage({
                 <EmptyTitle>No LLM API keys configured</EmptyTitle>
                 <EmptyDescription>
                   Add an OpenAI, Anthropic, OpenRouter, or DeepSeek key to power
-                  live 2c4g Pi research passes.
+                  live Pi research passes on the built-in server.
                 </EmptyDescription>
               </EmptyHeader>
             </Empty>

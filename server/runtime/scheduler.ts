@@ -82,24 +82,24 @@ export async function runProjectStep(
   let tokensUsed = 0;
 
   try {
+    const runnerName = lease.machineName || "Server";
+    const runningSummary =
+      lease.kind === "machine"
+        ? `Running ${lease.agent} on ${runnerName}…`
+        : `Running on ${runnerName}…`;
+
     await project.updateMeta({
       activeRunState: "running",
       activeRunId: runId,
       activeMachineId: lease.machineId,
-      activeMachineName: lease.machineName,
-      latestSummary:
-        lease.kind === "machine"
-          ? `Running ${lease.agent} on ${lease.machineName}…`
-          : "Running lightweight pass on 2c4g…",
+      activeMachineName: runnerName,
+      latestSummary: runningSummary,
     });
     await workspace.syncProjectIndex({
       id: projectId,
       activeRunState: "running",
-      activeMachineName: lease.machineName,
-      latestSummary:
-        lease.kind === "machine"
-          ? `Running ${lease.agent} on ${lease.machineName}…`
-          : "Running lightweight pass on 2c4g…",
+      activeMachineName: runnerName,
+      latestSummary: runningSummary,
     });
 
     if (lease.kind === "machine" && lease.machineId) {
@@ -211,6 +211,7 @@ export async function runProjectStep(
         addTokens: tokensUsed,
       });
     } else {
+      const piAuthor = `${runnerName} · Pi`;
       const piRes = await runLightweightPiStep({
         project: meta,
         recentEvents: detail.events,
@@ -221,7 +222,7 @@ export async function runProjectStep(
             runId,
             eventIndex: ++eventIdx,
             kind: "activity",
-            authorName: "2c4g · Pi",
+            authorName: piAuthor,
             text: title,
             activity: { title, status, detail: detailText },
           });
@@ -235,7 +236,7 @@ export async function runProjectStep(
         runId,
         eventIndex: ++eventIdx,
         kind: "assistant",
-        authorName: "2c4g · Pi",
+        authorName: piAuthor,
         text: piRes.replyText,
       });
 
@@ -247,7 +248,7 @@ export async function runProjectStep(
           runId,
           eventIndex: ++eventIdx,
           kind: "approval",
-          authorName: "2c4g · Pi",
+          authorName: piAuthor,
           text: piRes.question?.prompt || "Decision needed to proceed.",
           approval: {
             approvalId,

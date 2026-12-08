@@ -96,7 +96,7 @@ function buildMockStep(input: PiStepInput): PiStepResult {
       outcome: "needs_human",
       question: {
         prompt: `How should we advance "${input.project.title}" next?`,
-        detail: "Choose whether to keep refining on 2c4g or assign to a coding machine.",
+        detail: "Choose whether to keep refining on this server or assign to a coding machine.",
         options: [
           { id: "refine", label: "Refine plan & research" },
           { id: "build", label: "Ready for coding machine" },

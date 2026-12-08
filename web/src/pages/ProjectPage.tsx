@@ -477,7 +477,7 @@ export function ProjectPage({
                             <SelectGroup>
                               <SelectItem value="auto">Auto</SelectItem>
                               <SelectItem value="lightweight">
-                                2c4g · Pi only
+                                Built-in server (Pi)
                               </SelectItem>
                               <SelectItem value="machine">
                                 Coding machine
@@ -615,7 +615,8 @@ export function ProjectPage({
       )}
 
       {/* Chronological Timeline */}
-      <div className="flex flex-1 flex-col gap-3 overflow-y-auto py-4">
+      <div className="min-h-0 flex-1 overflow-y-auto py-4">
+        <div className="flex min-h-full flex-col gap-3 px-0.5">
         {groups.length === 0 && (
           <Empty className="my-auto border bg-card/50 py-8">
             <EmptyHeader>
@@ -643,11 +644,11 @@ export function ProjectPage({
               <Card
                 key={ev.id}
                 size="sm"
-                className={
+                className={`shrink-0 ${
                   pending
                     ? "ring-foreground/25"
                     : "bg-muted/40 opacity-80"
-                }
+                }`}
               >
                 <CardHeader className="gap-1.5">
                   <div className="flex items-center justify-between gap-2">
@@ -823,6 +824,7 @@ export function ProjectPage({
             </div>
           );
         })}
+        </div>
       </div>
 
       {/* Floating Bottom Composer */}

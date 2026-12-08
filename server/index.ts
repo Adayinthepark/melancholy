@@ -604,12 +604,32 @@ export function createApp(client: ReturnType<typeof createClient<AppRegistry>>) 
     }
   });
 
+  app.patch("/api/resources/machines/:id", async (c) => {
+    const me = await requireMember(c);
+    if (!me) return c.json({ error: "Unauthorized" }, 401);
+    if (me.role !== "owner") return c.json({ error: "Owner required." }, 403);
+    const body = (await c.req.json().catch(() => ({}))) as { name?: string };
+    try {
+      const updated = await resources().renameMachine({
+        machineId: c.req.param("id"),
+        name: body.name || "",
+      });
+      return c.json({ machine: updated });
+    } catch (err) {
+      return c.json({ error: err instanceof Error ? err.message : "Failed" }, 400);
+    }
+  });
+
   app.delete("/api/resources/machines/:id", async (c) => {
     const me = await requireMember(c);
     if (!me) return c.json({ error: "Unauthorized" }, 401);
     if (me.role !== "owner") return c.json({ error: "Owner required." }, 403);
-    await resources().deleteMachine(c.req.param("id"));
-    return c.json({ ok: true });
+    try {
+      await resources().deleteMachine(c.req.param("id"));
+      return c.json({ ok: true });
+    } catch (err) {
+      return c.json({ error: err instanceof Error ? err.message : "Failed" }, 400);
+    }
   });
 
   app.post("/api/resources/tokens", async (c) => {

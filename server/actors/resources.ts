@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import os from "node:os";
 import { actor, UserError } from "rivetkit";
 import { db } from "rivetkit/db";
 import { randomToken, sealSecret, sha256Hex, unsealSecret } from "../lib/crypto.js";
@@ -11,6 +12,17 @@ import type {
   TokenAccountInfo,
   TokenProvider,
 } from "../../shared/types.js";
+
+const BUILTIN_MACHINE_ID = "builtin-host";
+const BUILTIN_MAX_SLOTS = 3;
+
+function defaultBuiltinName(): string {
+  return process.env.HOST_RUNNER_NAME?.trim() || "Server";
+}
+
+function hostOsLabel(): string {
+  return `${os.platform()}/${os.arch()}`;
+}
 
 function todayKey(): string {
   return new Date().toISOString().slice(0, 10);
@@ -62,6 +74,32 @@ export interface LeaseGrant {
 
 const LEASE_TTL_MS = 12 * 60_000;
 const MACHINE_STALE_MS = 90_000;
+
+async function ensureBuiltinMachine(sql: {
+  execute: <T extends Record<string, unknown> = Record<string, unknown>>(
+    query: string,
+    ...args: unknown[]
+  ) => Promise<T[]>;
+}): Promise<MachineRow> {
+  const now = Date.now();
+  await sql.execute(
+    `INSERT OR IGNORE INTO machines (
+      id, name, token_hash, os, agents_json, max_slots, permission_mode, last_seen_at, created_at
+    ) VALUES (?, ?, ?, ?, '["pi"]', ?, 'default', ?, ?)`,
+    BUILTIN_MACHINE_ID,
+    defaultBuiltinName(),
+    "builtin-host-no-remote-token",
+    hostOsLabel(),
+    BUILTIN_MAX_SLOTS,
+    now,
+    0,
+  );
+  const [row] = await sql.execute<MachineRow>(
+    "SELECT * FROM machines WHERE id = ?",
+    BUILTIN_MACHINE_ID,
+  );
+  return row;
+}
 
 export const resourcesActor = actor({
   db: db({
@@ -128,22 +166,27 @@ export const resourcesActor = actor({
       const now = Date.now();
       const day = todayKey();
       await c.db.execute("DELETE FROM leases WHERE expires_at < ?", now);
+      await ensureBuiltinMachine(c.db);
 
       const machineRows = await c.db.execute<MachineRow>(
-        "SELECT * FROM machines ORDER BY created_at ASC",
+        `SELECT * FROM machines
+         ORDER BY CASE WHEN id = ? THEN 0 ELSE 1 END, created_at ASC`,
+        BUILTIN_MACHINE_ID,
       );
-      const leaseRows = await c.db.execute<{ machine_id: string | null }>(
-        "SELECT machine_id FROM leases",
+      const leaseRows = await c.db.execute<{ machine_id: string | null; kind: string }>(
+        "SELECT machine_id, kind FROM leases",
       );
       const slotCounts = new Map<string, number>();
       for (const l of leaseRows) {
-        if (l.machine_id) {
-          slotCounts.set(l.machine_id, (slotCounts.get(l.machine_id) || 0) + 1);
+        const key = l.machine_id || (l.kind === "lightweight" ? BUILTIN_MACHINE_ID : null);
+        if (key) {
+          slotCounts.set(key, (slotCounts.get(key) || 0) + 1);
         }
       }
 
       const machines: MachineInfo[] = machineRows.map((m) => {
-        const online = isMachineConnected(m.id) || now - Number(m.last_seen_at) < MACHINE_STALE_MS;
+        const isBuiltin = m.id === BUILTIN_MACHINE_ID;
+        const online = isBuiltin || isMachineConnected(m.id) || now - Number(m.last_seen_at) < MACHINE_STALE_MS;
         let agents: CodingAgentName[] = [];
         try {
           agents = JSON.parse(m.agents_json) as CodingAgentName[];
@@ -153,13 +196,14 @@ export const resourcesActor = actor({
         return {
           id: m.id,
           name: m.name,
-          os: m.os,
-          agents,
-          maxSlots: Number(m.max_slots || 0),
+          os: isBuiltin ? hostOsLabel() : m.os,
+          agents: isBuiltin ? ["pi"] : agents,
+          maxSlots: isBuiltin ? BUILTIN_MAX_SLOTS : Number(m.max_slots || 0),
           activeSlots: slotCounts.get(m.id) || 0,
           status: online ? "online" : "offline",
           permissionMode: m.permission_mode === "auto" ? "auto" : "default",
-          lastSeenAt: Number(m.last_seen_at),
+          isBuiltin,
+          lastSeenAt: isBuiltin ? now : Number(m.last_seen_at),
           createdAt: Number(m.created_at),
         };
       });
@@ -237,17 +281,39 @@ export const resourcesActor = actor({
           activeSlots: 0,
           status: "offline",
           permissionMode: perm,
+          isBuiltin: false,
           lastSeenAt: 0,
           createdAt: now,
         },
       };
     },
 
+    renameMachine: async (
+      c,
+      input: { machineId: string; name: string },
+    ): Promise<{ id: string; name: string }> => {
+      const name = input.name.trim();
+      if (!name) throw new UserError("Machine name is required.");
+      if (input.machineId === BUILTIN_MACHINE_ID) {
+        await ensureBuiltinMachine(c.db);
+      }
+      const [row] = await c.db.execute<MachineRow>(
+        "SELECT id FROM machines WHERE id = ?",
+        input.machineId,
+      );
+      if (!row) throw new UserError("Machine not found.");
+      await c.db.execute("UPDATE machines SET name = ? WHERE id = ?", name, input.machineId);
+      c.broadcast("resourcesChanged", { reason: "machine_renamed" });
+      liveBus.emitUpdate({ topic: "resources", reason: "machine_renamed" });
+      return { id: input.machineId, name };
+    },
+
     authenticateMachine: async (c, token: string): Promise<{ id: string; name: string } | null> => {
       if (!token) return null;
       const [row] = await c.db.execute<MachineRow>(
-        "SELECT id, name FROM machines WHERE token_hash = ?",
+        "SELECT id, name FROM machines WHERE token_hash = ? AND id != ?",
         sha256Hex(token.trim()),
+        BUILTIN_MACHINE_ID,
       );
       return row ? { id: row.id, name: row.name } : null;
     },
@@ -298,6 +364,9 @@ export const resourcesActor = actor({
     },
 
     deleteMachine: async (c, machineId: string): Promise<void> => {
+      if (machineId === BUILTIN_MACHINE_ID) {
+        throw new UserError("Built-in server cannot be deleted.");
+      }
       await c.db.execute("DELETE FROM machines WHERE id = ?", machineId);
       await c.db.execute("DELETE FROM leases WHERE machine_id = ?", machineId);
       c.broadcast("resourcesChanged", { reason: "machine_deleted" });
@@ -442,7 +511,8 @@ export const resourcesActor = actor({
 
       if (wantsMachine) {
         const machines = await c.db.execute<MachineRow>(
-          "SELECT * FROM machines ORDER BY created_at ASC",
+          "SELECT * FROM machines WHERE id != ? ORDER BY created_at ASC",
+          BUILTIN_MACHINE_ID,
         );
         const leases = await c.db.execute<{ machine_id: string | null }>(
           "SELECT machine_id FROM leases",
@@ -513,20 +583,22 @@ export const resourcesActor = actor({
         }
       }
 
-      // Lightweight 2c4g Pi slot (cap at 3 concurrent lightweight runs on 2c4g)
+      // Built-in host server Pi slot (cap at BUILTIN_MAX_SLOTS concurrent lightweight runs)
+      const builtin = await ensureBuiltinMachine(c.db);
       const lightweightLeases = await c.db.execute<{ cnt: number }>(
         "SELECT COUNT(*) as cnt FROM leases WHERE kind = 'lightweight'",
       );
-      if (Number(lightweightLeases[0]?.cnt || 0) >= 3) {
+      if (Number(lightweightLeases[0]?.cnt || 0) >= BUILTIN_MAX_SLOTS) {
         return null;
       }
 
       const leaseId = crypto.randomUUID();
       await c.db.execute(
         `INSERT INTO leases (id, project_id, kind, machine_id, token_account_id, started_at, expires_at)
-         VALUES (?, ?, 'lightweight', NULL, ?, ?, ?)`,
+         VALUES (?, ?, 'lightweight', ?, ?, ?, ?)`,
         leaseId,
         input.projectId,
+        BUILTIN_MACHINE_ID,
         unsealedToken ? availableToken?.id || null : null,
         now,
         now + LEASE_TTL_MS,
@@ -538,8 +610,8 @@ export const resourcesActor = actor({
         leaseId,
         projectId: input.projectId,
         kind: "lightweight",
-        machineId: null,
-        machineName: "2c4g · Pi",
+        machineId: BUILTIN_MACHINE_ID,
+        machineName: builtin.name,
         permissionMode: "default",
         agent: "pi",
         tokenAccountId: unsealedToken ? availableToken?.id || null : null,

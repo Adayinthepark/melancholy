@@ -145,6 +145,7 @@ export interface MachineInfo {
   activeSlots: number;
   status: "online" | "offline";
   permissionMode: "default" | "auto";
+  isBuiltin?: boolean;
   lastSeenAt: number;
   createdAt: number;
 }
